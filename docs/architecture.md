@@ -1,6 +1,6 @@
 # Architecture
 
-Status: planned in OpenSpec change `capture-to-pdf`, not built yet. The reasons are in that change's `design.md`.
+Status: planned in OpenSpec change `capture-to-pdf`. `imaging` and `pdf` are built, the rest is not. The reasons are in that change's `design.md`.
 
 ## Layout
 

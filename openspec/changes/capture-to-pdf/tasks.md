@@ -4,25 +4,25 @@
 
 ## 1. Setup
 
-- [ ] 1.1 Add the `kotlin-serialization` plugin (same version as Kotlin) and `kotlinx-serialization-json` 1.13.0, and `androidx.exifinterface` 1.4.2, to the version catalog and `:app`. Verify: gate and `./gradlew assembleRelease` pass.
-- [ ] 1.2 Add `androidx.test.ext:junit` 1.3.0 and `androidx.test:runner` 1.7.0 as `androidTestImplementation` and set the instrumentation runner. Verify: `./gradlew assembleDebugAndroidTest` passes.
+- [x] 1.1 Add the `kotlin-serialization` plugin (same version as Kotlin) and `kotlinx-serialization-json` 1.13.0, and `androidx.exifinterface` 1.4.2, to the version catalog and `:app`. Verify: gate and `./gradlew assembleRelease` pass.
+- [x] 1.2 Add `androidx.test.ext:junit` 1.3.0 and `androidx.test:runner` 1.7.0 as `androidTestImplementation` and set the instrumentation runner. Verify: `./gradlew assembleDebugAndroidTest` passes.
 
 ## 2. Geometry (`imaging`, no Android imports)
 
-- [ ] 2.1 Add `Quad` with fractional corner points, default outline, quarter turns, and the check for a convex shape with usable area. Verify: unit tests for crossing, concave, collapsed and valid outlines, and for four turns giving the start value.
-- [ ] 2.2 Add `PageFormat` (A4, A5, Letter, custom with 50-500 mm) and the orientation and output size rules. Verify: unit tests for portrait, landscape, the 300 dpi cap, the 12 megapixel cap, a small photo, a squeezed page (280 and 320 dpi give 280) and invalid custom sizes.
-- [ ] 2.3 Add `PageMap` and the homography implementation. Verify: unit tests show that the output corners map to the outline corners for tilted and turned outlines, and that a known perspective is inverted within 0.001.
-- [ ] 2.4 Add the pixel source interface (copies a rectangle of pixels), an `IntArray` version of it, and a bilinear resampler that fills a band of rows from a `PageMap`. Verify: unit tests with a checkerboard under a known perspective; bands joined together equal one full pass; edge pixels never read outside the image.
+- [x] 2.1 Add `Quad` with fractional corner points, default outline, quarter turns, and the check for a convex shape with usable area. Verify: unit tests for crossing, concave, collapsed and valid outlines, and for four turns giving the start value.
+- [x] 2.2 Add `PageFormat` (A4, A5, Letter, custom with 50-500 mm) and the orientation and output size rules. Verify: unit tests for portrait, landscape, the 300 dpi cap, the 12 megapixel cap, a small photo, a squeezed page (280 and 320 dpi give 280) and invalid custom sizes.
+- [x] 2.3 Add `PageMap` and the homography implementation. Verify: unit tests show that the output corners map to the outline corners for tilted and turned outlines, and that a known perspective is inverted within 0.001.
+- [x] 2.4 Add the pixel source interface (copies a rectangle of pixels), an `IntArray` version of it, and a bilinear resampler that fills a band of rows from a `PageMap`. Verify: unit tests with a checkerboard under a known perspective; bands joined together equal one full pass; edge pixels never read outside the image.
 
 ## 3. Colour correction (`imaging`, no Android imports)
 
-- [ ] 3.1 Add tile statistics and paper candidate selection (design decision 7, steps 1-2), all thresholds in one place. Verify: unit tests with generated pages: blank, text-like, noise photo, gradient photo.
-- [ ] 3.2 Add the robust fit for the curved, plane and uniform models with clamping. Verify: unit tests recover a known warm falloff within 0.02 for curved and plane, correct paper at 0.62 / 0.52 / 0.38 to neutral, ignore 20% outliers, and stay in the clamped range where there is no paper.
-- [ ] 3.3 Add the model choice in the order of design decision 7 with the step down after a bad fit, and apply the field to a band of pixels. Verify: unit tests for each row of the model table, for a step down, and for the scenarios in `specs/colour-correction` (half-page photo included); corrected paper has channel differences below 0.02.
+- [x] 3.1 Add tile statistics and paper candidate selection (design decision 7, steps 1-2), all thresholds in one place. Verify: unit tests with generated pages: blank, text-like, noise photo, gradient photo.
+- [x] 3.2 Add the robust fit for the curved, plane and uniform models with clamping. Verify: unit tests recover a known warm falloff within 0.02 for curved and plane, correct paper at 0.62 / 0.52 / 0.38 to neutral, ignore 20% outliers, and stay in the clamped range where there is no paper.
+- [x] 3.3 Add the model choice in the order of design decision 7 with the step down after a bad fit, and apply the field to a band of pixels. Verify: unit tests for each row of the model table, for a step down, and for the scenarios in `specs/colour-correction` (half-page photo included); corrected paper has channel differences below 0.02.
 
 ## 4. PDF writer (`pdf`, no Android imports)
 
-- [ ] 4.1 Add the streaming writer with one JPEG per page and a page size in mm. Verify: unit tests check every cross-reference offset, page count, page order, page size in points, unchanged JPEG bytes, and the same output with `Locale.GERMANY` as default.
+- [x] 4.1 Add the streaming writer with one JPEG per page and a page size in mm. Verify: unit tests check every cross-reference offset, page count, page order, page size in points, unchanged JPEG bytes, and the same output with `Locale.GERMANY` as default.
 - [ ] 4.2 Check a generated three-page file with external tools. Verify: `pdfinfo` reports three pages with the right size and no warning, and Preview on macOS opens it. If `qpdf` is installed, `qpdf --check` reports no error.
 
 ## 5. Decoding and rendering (`render`)
