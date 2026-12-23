@@ -1,0 +1,14 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Android app (Kotlin, Compose) that restores camera photos or imported scans of magazine and
+  book pages into a searchable PDF. Main document language is German.
+  docs/scan-restoration-brief.md holds findings from a manual restoration. Its thresholds are
+  starting values, not tuned constants.
+
+rules:
+  proposal:
+    - Always state what is out of scope
+  tasks:
+    - Every behaviour change includes a test task

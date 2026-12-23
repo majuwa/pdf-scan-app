@@ -1,0 +1,22 @@
+# PdfScan
+
+Android app that turns camera photos or imported scans of magazine and book pages into a clean,
+searchable PDF. Background and measured findings: `docs/scan-restoration-brief.md`.
+
+## Before a change is done
+- `./gradlew spotlessCheck detekt lintDebug testDebugUnitTest` passes with zero issues (no baseline).
+- Do not suppress warnings or disable tests without asking first.
+- Update `README.md`, `CLAUDE.md` and `docs/` when behaviour or architecture changes.
+
+## Code
+- Kotlin, Jetpack Compose, Material 3, coroutines. Package `de.majuwa.android.pdfscan`.
+- No hardcoded UI strings.
+- Before adding a dependency, check whether the Android SDK or an existing library covers it.
+- Locks and waits get a timeout where possible.
+- For every bug, think about which test would have caught it.
+
+## Data
+- Never commit test scans, PDFs or API keys (`testdata/` is ignored).
+
+## Process
+- Changes go through OpenSpec (`openspec/`). Conventional commit messages.
