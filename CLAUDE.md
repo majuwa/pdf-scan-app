@@ -18,5 +18,9 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 ## Data
 - Never commit test scans, PDFs or API keys (`testdata/` is ignored).
 
+## LLM access
+- LLM calls go through OpenRouter with the user's own key, not the Anthropic API directly.
+- The app must also work without a key (on-device OCR only).
+
 ## Process
 - Changes go through OpenSpec (`openspec/`). Conventional commit messages.
