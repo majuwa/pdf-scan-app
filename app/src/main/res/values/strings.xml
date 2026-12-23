@@ -1,4 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PdfScan</string>
+    <string name="app_name" translatable="false">PdfScan</string>
+
+    <string name="take_photo">Take photo</string>
+    <string name="add_photos">Add photos</string>
+    <string name="export_pdf">Export PDF</string>
+    <string name="new_scan">New scan</string>
+    <string name="format_button">Format: %1$s</string>
+    <string name="empty_scan">No pages yet. Take a photo of a page or add photos you already have.</string>
+    <string name="page_number">Page %1$d</string>
+    <string name="page_thumbnail">Preview of page %1$d</string>
+    <string name="page_edit">Edit page %1$d</string>
+    <string name="page_earlier">Move earlier: page %1$d</string>
+    <string name="page_later">Move later: page %1$d</string>
+    <string name="page_delete">Delete page %1$d</string>
+    <string name="page_unavailable">No preview</string>
+
+    <string name="delete_title">Delete page %1$d?</string>
+    <string name="delete_text">The app removes its copy of the photo. Your gallery is not changed.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="new_scan_title">Start a new scan?</string>
+    <string name="new_scan_text">All pages of this scan and the app\'s copies of their photos are removed.</string>
+    <string name="new_scan_confirm">Start new</string>
+    <string name="cancel">Cancel</string>
+    <string name="apply">Apply</string>
+
+    <string name="unreadable_scan">The stored scan cannot be opened. It is damaged or from another version of the app. Its photos are kept until you start a new scan.</string>
+
+    <string name="format_title">Page format</string>
+    <string name="format_a4" translatable="false">A4</string>
+    <string name="format_a5" translatable="false">A5</string>
+    <string name="format_letter">US Letter</string>
+    <string name="format_custom">Custom size</string>
+    <string name="format_custom_size">%1$s × %2$s mm</string>
+    <string name="format_width">Width (mm)</string>
+    <string name="format_height">Height (mm)</string>
+    <string name="format_side_error">Enter 50 to 500</string>
+
+    <string name="back">Back</string>
+    <string name="view_outline">Outline</string>
+    <string name="view_result">Result</string>
+    <string name="turn_page">Turn 90°</string>
+    <string name="outline_description">Photo with the page outline. Drag the four corners onto the corners of the page.</string>
+    <string name="result_description">Preview of the finished page</string>
+    <string name="correct_colours">Correct colours</string>
+    <string name="correction_uneven">Uneven light corrected</string>
+    <string name="correction_uniform">One uniform correction used</string>
+    <string name="correction_none">No paper found, colours unchanged</string>
+    <string name="correction_off">Correction is off</string>
+    <string name="photo_error">This photo cannot be shown.</string>
+
+    <string name="export_file_name">Scan %1$s.pdf</string>
+    <string name="export_title">Exporting PDF</string>
+    <string name="export_page">Page %1$d of %2$d</string>
+
+    <string name="message_photo_unreadable">The photo could not be read.</string>
+    <string name="message_no_camera">No app on this device can take a photo. You can still add photos.</string>
+    <string name="message_no_picker">No app on this device can open this.</string>
+    <string name="message_save_failed">The scan could not be saved. Check the free storage.</string>
+    <string name="message_exported">PDF saved</string>
+    <string name="message_export_failed">The export failed. No finished PDF was written. Try again.</string>
+    <string name="message_export_cancelled">Export cancelled</string>
+    <plurals name="message_import_failed">
+        <item quantity="one">%1$d photo could not be added.</item>
+        <item quantity="other">%1$d photos could not be added.</item>
+    </plurals>
 </resources>

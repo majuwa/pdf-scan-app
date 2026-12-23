@@ -2,7 +2,25 @@
 
 Turns camera photos or imported scans of magazine and book pages into a clean, searchable PDF.
 
-Status: project skeleton only.
+Status: first version. Tested on an emulator with generated pages; results with real pages on a phone are still open.
+
+## Features
+- Take page photos with the phone's camera app, or add existing photos.
+- Mark each page with four corners and turn it in 90° steps.
+- Straighten to A4, A5, US Letter or a custom size (50 to 500 mm per side), one format per scan.
+- Remove colour cast and uneven light by using the paper white; can be switched off per page.
+- Reorder and delete pages. The current scan survives an app restart.
+- Export all pages as one PDF to a location you choose.
+- Runs on the device, asks for no permission, in English and German. Needs Android 15 or newer.
+
+## Limits
+- The page outline is set by hand.
+- Curved pages stay curved, double pages are not split, and glare is not removed.
+- No text recognition yet: the PDF holds images only and is not searchable.
+- One scan at a time. No PDF import.
+- Pages have at most 300 dpi and 12 megapixels and are never upscaled. Very large photos are reduced while decoding.
+- A large bright area without structure, such as sky, can be taken for paper. Switch the correction off for that page.
+- If the system stops the app while the PDF is being saved, a partial file can stay at the chosen location.
 
 ## Build
 Requires the Android SDK (platform 37.1). Set `sdk.dir` in `local.properties`.
@@ -10,6 +28,14 @@ Requires the Android SDK (platform 37.1). Set `sdk.dir` in `local.properties`.
 ```sh
 ./gradlew assembleDebug
 ```
+
+## Checks
+```sh
+./gradlew spotlessCheck detekt lintDebug testDebugUnitTest
+./gradlew connectedDebugAndroidTest   # needs an API 35 emulator or a phone
+```
+
+`connectedDebugAndroidTest` uninstalls the app afterwards, which deletes the current scan on that device.
 
 ## Docs
 - [Architecture](docs/architecture.md)

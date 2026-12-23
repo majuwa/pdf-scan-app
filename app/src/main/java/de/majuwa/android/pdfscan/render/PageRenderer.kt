@@ -9,8 +9,10 @@ import de.majuwa.android.pdfscan.imaging.PageSize
 import de.majuwa.android.pdfscan.imaging.PaperEstimator
 import de.majuwa.android.pdfscan.imaging.PaperField
 import de.majuwa.android.pdfscan.imaging.PixelSource
+import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.Resampler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -21,6 +23,8 @@ import kotlin.math.roundToInt
 private const val ANALYSIS_EDGE = 1024
 private const val BAND_ROWS = 128
 private const val MM_PER_INCH = 25.4
+
+private val WHOLE_PHOTO = Quad(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0), Point(0.0, 1.0))
 
 /** One renderer turn for the whole app, to limit memory. */
 private val appGate = RenderGate()
@@ -63,26 +67,55 @@ class PageRenderer(
                 val height = (size.heightPx * scale).roundToInt().coerceAtLeast(1)
                 val bitmap =
                     withPagePixels(source, outline, size.sourceDpi / (size.dpi * scale), width, height) { resampler ->
-                        val output = createBitmap(width, height)
-                        var complete = false
-                        try {
-                            val band = IntArray(width * minOf(BAND_ROWS, height))
-                            for (row in 0 until height step BAND_ROWS) {
-                                ensureActive()
-                                val rows = minOf(BAND_ROWS, height - row)
-                                resampler.fill(row, rows, band)
-                                paper?.apply(band, width, height, row, rows)
-                                output.setPixels(band, 0, width, 0, row, width, rows)
-                            }
-                            complete = true
-                            output
-                        } finally {
-                            if (!complete) output.recycle()
-                        }
+                        draw(resampler, width, height, paper)
                     }
                 RenderedPage(bitmap, size, paper)
             }
         }
+
+    /**
+     * The whole upright photo with a longer side of at most [maxEdge] pixels, for setting the outline.
+     * Throws [UnreadablePhotoException] or [RenderBusyException]; can be cancelled.
+     */
+    suspend fun photo(
+        photo: File,
+        maxEdge: Int,
+    ): Bitmap =
+        withContext(Dispatchers.Default) {
+            gate.run {
+                val source = PhotoDecoder.read(photo)
+                val longest = maxOf(source.uprightWidth, source.uprightHeight)
+                val scale = minOf(1.0, maxEdge.toDouble() / longest)
+                val width = (source.uprightWidth * scale).roundToInt().coerceAtLeast(1)
+                val height = (source.uprightHeight * scale).roundToInt().coerceAtLeast(1)
+                withPagePixels(source, WHOLE_PHOTO, 1 / scale, width, height) { draw(it, width, height, null) }
+            }
+        }
+
+    /** Fills a new bitmap band by band, so that it can be cancelled. */
+    private fun CoroutineScope.draw(
+        resampler: Resampler,
+        width: Int,
+        height: Int,
+        paper: PaperField?,
+    ): Bitmap {
+        val output = createBitmap(width, height)
+        var complete = false
+        try {
+            val band = IntArray(width * minOf(BAND_ROWS, height))
+            for (row in 0 until height step BAND_ROWS) {
+                ensureActive()
+                val rows = minOf(BAND_ROWS, height - row)
+                resampler.fill(row, rows, band)
+                paper?.apply(band, width, height, row, rows)
+                output.setPixels(band, 0, width, 0, row, width, rows)
+            }
+            complete = true
+            return output
+        } finally {
+            if (!complete) output.recycle()
+        }
+    }
 
     /** Uses only the photo, outline and format, so preview and export get the same field. */
     private fun estimatePaper(
@@ -135,4 +168,27 @@ private class BitmapPixelSource(
         height: Int,
         destination: IntArray,
     ) = bitmap.getPixels(destination, 0, width, left, top, width, height)
+}
+
+/** Renders [page] at full size and encodes it for the PDF. */
+suspend fun PageRenderer.encode(
+    photo: File,
+    page: Page,
+    format: PageFormat,
+): EncodedPage {
+    val rendered = render(photo, page, format)
+    return withContext(Dispatchers.Default) {
+        val bitmap = rendered.bitmap
+        try {
+            EncodedPage(
+                encodeJpeg(bitmap),
+                bitmap.width,
+                bitmap.height,
+                rendered.size.widthMm,
+                rendered.size.heightMm,
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Only the folder of the current scan, for the camera app to write a photo into. -->
+    <files-path
+        name="photos"
+        path="scan/" />
+</paths>

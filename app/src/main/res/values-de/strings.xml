@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="take_photo">Foto aufnehmen</string>
+    <string name="add_photos">Fotos hinzufügen</string>
+    <string name="export_pdf">PDF exportieren</string>
+    <string name="new_scan">Neuer Scan</string>
+    <string name="format_button">Format: %1$s</string>
+    <string name="empty_scan">Noch keine Seiten. Fotografiere eine Seite oder füge vorhandene Fotos hinzu.</string>
+    <string name="page_number">Seite %1$d</string>
+    <string name="page_thumbnail">Vorschau von Seite %1$d</string>
+    <string name="page_edit">Seite %1$d bearbeiten</string>
+    <string name="page_earlier">Nach vorne schieben: Seite %1$d</string>
+    <string name="page_later">Nach hinten schieben: Seite %1$d</string>
+    <string name="page_delete">Seite %1$d löschen</string>
+    <string name="page_unavailable">Keine Vorschau</string>
+
+    <string name="delete_title">Seite %1$d löschen?</string>
+    <string name="delete_text">Die App entfernt ihre Kopie des Fotos. Deine Galerie bleibt unverändert.</string>
+    <string name="delete_confirm">Löschen</string>
+    <string name="new_scan_title">Neuen Scan beginnen?</string>
+    <string name="new_scan_text">Alle Seiten dieses Scans und die Fotokopien der App werden entfernt.</string>
+    <string name="new_scan_confirm">Neu beginnen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="apply">Übernehmen</string>
+
+    <string name="unreadable_scan">Der gespeicherte Scan kann nicht geöffnet werden. Er ist beschädigt oder stammt aus einer anderen Version der App. Seine Fotos bleiben erhalten, bis du einen neuen Scan beginnst.</string>
+
+    <string name="format_title">Seitenformat</string>
+    <string name="format_letter">US Letter</string>
+    <string name="format_custom">Eigene Größe</string>
+    <string name="format_custom_size">%1$s × %2$s mm</string>
+    <string name="format_width">Breite (mm)</string>
+    <string name="format_height">Höhe (mm)</string>
+    <string name="format_side_error">50 bis 500 eingeben</string>
+
+    <string name="back">Zurück</string>
+    <string name="view_outline">Umriss</string>
+    <string name="view_result">Ergebnis</string>
+    <string name="turn_page">90° drehen</string>
+    <string name="outline_description">Foto mit dem Seitenumriss. Ziehe die vier Ecken auf die Ecken der Seite.</string>
+    <string name="result_description">Vorschau der fertigen Seite</string>
+    <string name="correct_colours">Farben korrigieren</string>
+    <string name="correction_uneven">Ungleichmäßiges Licht korrigiert</string>
+    <string name="correction_uniform">Eine einheitliche Korrektur angewendet</string>
+    <string name="correction_none">Kein Papier gefunden, Farben unverändert</string>
+    <string name="correction_off">Korrektur ist aus</string>
+    <string name="photo_error">Dieses Foto kann nicht angezeigt werden.</string>
+
+    <string name="export_file_name">Scan %1$s.pdf</string>
+    <string name="export_title">PDF wird exportiert</string>
+    <string name="export_page">Seite %1$d von %2$d</string>
+
+    <string name="message_photo_unreadable">Das Foto konnte nicht gelesen werden.</string>
+    <string name="message_no_camera">Keine App auf diesem Gerät kann Fotos aufnehmen. Du kannst weiterhin Fotos hinzufügen.</string>
+    <string name="message_no_picker">Keine App auf diesem Gerät kann das öffnen.</string>
+    <string name="message_save_failed">Der Scan konnte nicht gespeichert werden. Prüfe den freien Speicher.</string>
+    <string name="message_exported">PDF gespeichert</string>
+    <string name="message_export_failed">Der Export ist fehlgeschlagen. Es wurde keine fertige PDF geschrieben. Versuche es noch einmal.</string>
+    <string name="message_export_cancelled">Export abgebrochen</string>
+    <plurals name="message_import_failed">
+        <item quantity="one">%1$d Foto konnte nicht hinzugefügt werden.</item>
+        <item quantity="other">%1$d Fotos konnten nicht hinzugefügt werden.</item>
+    </plurals>
+</resources>

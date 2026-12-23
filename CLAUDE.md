@@ -8,6 +8,15 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 - Do not suppress warnings or disable tests without asking first.
 - Update `README.md`, `CLAUDE.md` and `docs/` when behaviour or architecture changes.
 
+## Device tests
+`./gradlew connectedDebugAndroidTest` with an API 35 emulator or a phone; CI does not run it. Run it after changes in
+`render`. It uninstalls the app, and with it the current scan.
+
+## Packages
+Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
+- `imaging`, `pdf`, `draft`: plain Kotlin without Android imports, tested on the JVM.
+- `render`: decoding, rendering, export. `ui`: Compose screens and the `ViewModel`.
+
 ## Code
 - Kotlin, Jetpack Compose, Material 3, coroutines. Package `de.majuwa.android.pdfscan`.
 - No hardcoded UI strings.

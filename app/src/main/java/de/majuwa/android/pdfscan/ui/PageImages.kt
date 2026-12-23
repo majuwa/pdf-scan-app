@@ -1,0 +1,79 @@
+package de.majuwa.android.pdfscan.ui
+
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.imaging.CorrectionModel
+import de.majuwa.android.pdfscan.imaging.PageFormat
+import de.majuwa.android.pdfscan.render.PageRenderer
+import de.majuwa.android.pdfscan.render.RenderBusyException
+import java.io.File
+import java.io.IOException
+
+private const val THUMBNAIL_EDGE = 360
+private const val PREVIEW_EDGE = 2048
+private const val PHOTO_EDGE = 2048
+private const val CACHE_BYTES = 24 * 1024 * 1024
+
+/** A rendered page on screen. [correction] is null when correction is switched off. */
+class PageImage(
+    val bitmap: ImageBitmap,
+    val correction: CorrectionModel?,
+)
+
+/** The pictures the UI shows, all from the app's own renderer. Null means that it cannot be shown. */
+class PageImages(
+    private val renderer: PageRenderer,
+    private val photoFile: (String) -> File,
+) {
+    private val thumbnails =
+        object : LruCache<Pair<Page, PageFormat>, PageImage>(CACHE_BYTES) {
+            override fun sizeOf(
+                key: Pair<Page, PageFormat>,
+                value: PageImage,
+            ): Int = value.bitmap.asByteCount()
+        }
+
+    fun cachedThumbnail(
+        page: Page,
+        format: PageFormat,
+    ): PageImage? = thumbnails[page to format]
+
+    suspend fun thumbnail(
+        page: Page,
+        format: PageFormat,
+    ): PageImage? =
+        cachedThumbnail(page, format)
+            ?: render(page, format, THUMBNAIL_EDGE)?.also { thumbnails.put(page to format, it) }
+
+    suspend fun preview(
+        page: Page,
+        format: PageFormat,
+    ): PageImage? = render(page, format, PREVIEW_EDGE)
+
+    /** The upright photo without outline or correction. */
+    suspend fun photo(name: String): ImageBitmap? =
+        orNull { renderer.photo(photoFile(name), PHOTO_EDGE).asImageBitmap() }
+
+    private suspend fun render(
+        page: Page,
+        format: PageFormat,
+        maxEdge: Int,
+    ): PageImage? =
+        orNull {
+            val rendered = renderer.render(photoFile(page.photo), page, format, maxEdge)
+            PageImage(rendered.bitmap.asImageBitmap(), rendered.paper?.model)
+        }
+
+    private suspend fun <T> orNull(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: RenderBusyException) {
+            null
+        }
+
+    private fun ImageBitmap.asByteCount(): Int = width * height * Int.SIZE_BYTES
+}

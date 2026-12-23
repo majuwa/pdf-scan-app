@@ -1,6 +1,6 @@
 # Architecture
 
-Status: planned in OpenSpec change `capture-to-pdf`. `imaging`, `pdf`, `draft` and `render` are built, `ui` is not. The reasons are in that change's `design.md`.
+Status: built in OpenSpec change `capture-to-pdf`; checks with real pages and on a real phone are still open. The reasons are in that change's `design.md`.
 
 ## Layout
 
@@ -10,11 +10,13 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 |---|---|---|
 | `imaging` | outline, page formats, mapping, resampling, paper white | no |
 | `pdf` | streaming PDF writer | no |
-| `draft` | current scan: pages, settings, storage | no |
+| `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
 | `render` | decode photo, render page, encode JPEG, export | yes |
 | `ui` | theme, page list, page editor, `ViewModel` | yes |
 
-`imaging`, `pdf` and `draft` do not depend on other packages, except that `draft` uses the value types from `imaging`. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
+`MainActivity` owns the calls to other apps: camera, photo picker and file dialog.
+
+`imaging`, `pdf` and `draft` do not depend on other packages, except that `draft` uses the value types from `imaging`. `PdfExporter` in `render` has no Android imports and is tested on the JVM too. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
@@ -39,6 +41,15 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
 - Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
 - The app does not declare the `CAMERA` permission. Otherwise the camera intent fails until it is granted.
+
+## App
+
+- Two screens, page list and page editor (outline and result). The current screen is state in `ScanViewModel`.
+- A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
+- The activity result callbacks are registered with the activity, so that results arrive after the app was stopped. `ScanSession` makes them wait for the stored scan.
+- The photo folder `files/scan` is shared with the camera app through a `FileProvider`, one file at a time.
+- The outline view shows the photo turned by the page's quarter turns. The stored outline always refers to the upright photo.
+- Export writes to the cache, then copies to the chosen document. After a failure the document is deleted, except when it already had content and was not opened yet.
 
 ## Decoding findings
 
