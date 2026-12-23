@@ -1,0 +1,120 @@
+package de.majuwa.android.pdfscan.draft
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+private const val DRAFT_FILE = "draft.json"
+private const val TEMPORARY_FILE = "draft.json.tmp"
+
+/** What [DraftStore.load] found. */
+sealed interface LoadResult {
+    data class Loaded(
+        val draft: Draft,
+    ) : LoadResult
+
+    /** Nothing was stored yet. */
+    data object NoFile : LoadResult
+
+    /** The stored scan is damaged or from an unknown version. It is kept as it is. */
+    data object Unreadable : LoadResult
+}
+
+/** Only the version, which decides whether the rest can be read. */
+@Serializable
+private data class Header(
+    val version: Int,
+)
+
+/**
+ * Keeps the draft and its photos in [folder]. Saving is possible only after [load] could read the
+ * stored scan, or after [newScan], so that an unreadable scan is never overwritten.
+ * Not safe for concurrent use.
+ */
+class DraftStore(
+    private val folder: File,
+    // A file that cannot be deleted stays and is tried again after the next load.
+    private val delete: (File) -> Unit = { it.delete() },
+) {
+    private val json = Json { encodeDefaults = true }
+    private val headerJson = Json { ignoreUnknownKeys = true }
+    private val draftFile = File(folder, DRAFT_FILE)
+    private var writable = false
+
+    /** The file of the photo with the name [name]. */
+    fun photoFile(name: String): File = File(folder, name)
+
+    /** Reads the stored scan and, only when that worked, deletes the files that it does not use. */
+    fun load(): LoadResult {
+        writable = false
+        if (!draftFile.exists()) {
+            writable = true
+            return LoadResult.NoFile
+        }
+        val draft = read() ?: return LoadResult.Unreadable
+        writable = true
+        deleteAllBut(draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture))
+        return LoadResult.Loaded(draft)
+    }
+
+    /** Stores [draft] in one step: the file holds either the old or the new scan. */
+    fun save(draft: Draft) {
+        check(writable) { "The stored scan must not be overwritten" }
+        write(draft)
+    }
+
+    /** Stores an empty scan first and then deletes the photos of the old one. */
+    fun newScan(): Draft {
+        val empty = Draft()
+        write(empty)
+        writable = true
+        deleteAllBut(emptyList())
+        return empty
+    }
+
+    private fun read(): Draft? =
+        try {
+            val text = draftFile.readText()
+            val version = headerJson.decodeFromString<Header>(text).version
+            if (version == Draft.VERSION) json.decodeFromString<Draft>(text).takeIf(::isUsable) else null
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: IllegalArgumentException) {
+            // Damaged JSON (SerializationException) or a value that the types reject.
+            null
+        }
+
+    /** Whether every page can be rendered and no name leads outside the folder. */
+    private fun isUsable(draft: Draft): Boolean {
+        val names = draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture)
+        return names.all(::isPlainName) && draft.pages.all { it.outline.isValid() }
+    }
+
+    private fun isPlainName(name: String): Boolean =
+        name.isNotEmpty() && name != "." && name != ".." && name == File(name).name
+
+    private fun write(draft: Draft) {
+        Files.createDirectories(folder.toPath())
+        val temporary = File(folder, TEMPORARY_FILE)
+        FileOutputStream(temporary).use {
+            it.write(json.encodeToString(draft).toByteArray())
+            it.fd.sync()
+        }
+        Files.move(
+            temporary.toPath(),
+            draftFile.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
+
+    private fun deleteAllBut(used: List<String>) {
+        val keep = used.toSet() + DRAFT_FILE
+        val unused = folder.listFiles().orEmpty().filter { it.isFile && it.name !in keep }
+        unused.forEach(delete)
+    }
+}

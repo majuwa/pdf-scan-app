@@ -1,6 +1,6 @@
 # Architecture
 
-Status: planned in OpenSpec change `capture-to-pdf`. `imaging` and `pdf` are built, the rest is not. The reasons are in that change's `design.md`.
+Status: planned in OpenSpec change `capture-to-pdf`. `imaging`, `pdf`, `draft` and `render` are built, `ui` is not. The reasons are in that change's `design.md`.
 
 ## Layout
 
@@ -39,6 +39,42 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
 - Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
 - The app does not declare the `CAMERA` permission. Otherwise the camera intent fails until it is granted.
+
+## Decoding findings
+
+- HEIF: on the API 35 emulator the decoder does not apply the rotation stored in the HEIF container, so the EXIF mapping applies to HEIC as to JPEG. A HEIC that has only the container rotation and an EXIF orientation of 1 (made by patching the test file) is therefore shown as stored; the user can turn it. Decoders on real phones are not checked yet.
+- Only formats that `BitmapRegionDecoder` reads are accepted. Others, such as GIF and BMP, count as unreadable.
+- Page images are stored as JPEG with quality 85.
+
+## Device tests
+
+Not run in CI. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
+
+### Real pages
+
+`RealPagesTest` renders your own photos for a visual check and is skipped without them. Keep the photos in `testdata/real-pages/` (ignored by git), together with `pages.txt`, one line per page:
+
+```text
+# file  x1 y1 x2 y2 x3 y3 x4 y4  [turns]  [a4|a5|letter|WIDTHxHEIGHT]
+page1.jpg 310 250 2780 300 2900 3800 200 3750 0 a4
+```
+
+The corners are pixels of the upright photo, clockwise from the top left of the page.
+
+`connectedDebugAndroidTest` uninstalls the app afterwards, which deletes these files, so run the test by hand. The first run creates the input folder; the app cannot read a folder that `adb` created.
+
+```sh
+APP=de.majuwa.android.pdfscan
+DIR=/sdcard/Android/data/$APP/files
+TEST="-e class $APP.render.RealPagesTest $APP.test/androidx.test.runner.AndroidJUnitRunner"
+./gradlew installDebug installDebugAndroidTest
+eval "adb shell am instrument -w $TEST"
+adb push testdata/real-pages/. $DIR/real-pages/
+eval "adb shell am instrument -w $TEST"
+adb pull $DIR/real-pages-results testdata/
+```
+
+The results are one JPEG per page and `report.txt` with the correction model and the paper colour.
 
 ## Planned extension points
 

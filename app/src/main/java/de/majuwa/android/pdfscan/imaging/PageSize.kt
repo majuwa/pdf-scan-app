@@ -18,6 +18,8 @@ data class PageSize(
     val widthPx: Int,
     val heightPx: Int,
     val dpi: Double,
+    /** The resolution of the photo on the axis with the fewer pixels; [dpi] is never above it. */
+    val sourceDpi: Double,
 ) {
     companion object {
         /**
@@ -46,17 +48,17 @@ data class PageSize(
             val widthInches = widthMm / MM_PER_INCH
             val heightInches = heightMm / MM_PER_INCH
 
+            val sourceDpi = minOf(maxOf(top, bottom) / widthInches, maxOf(left, right) / heightInches)
             val dpi =
                 minOf(
-                    maxOf(top, bottom) / widthInches,
-                    maxOf(left, right) / heightInches,
+                    sourceDpi,
                     MAX_DPI,
                     sqrt(MAX_PIXELS / (widthInches * heightInches)),
                 )
 
             fun pixels(inches: Double) = floor(inches * dpi + ROUNDING_SLACK).toInt().coerceAtLeast(1)
 
-            return PageSize(widthMm, heightMm, pixels(widthInches), pixels(heightInches), dpi)
+            return PageSize(widthMm, heightMm, pixels(widthInches), pixels(heightInches), dpi, sourceDpi)
         }
     }
 }

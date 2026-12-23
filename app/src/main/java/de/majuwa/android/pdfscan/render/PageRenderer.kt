@@ -1,0 +1,138 @@
+package de.majuwa.android.pdfscan.render
+
+import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
+import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.imaging.Homography
+import de.majuwa.android.pdfscan.imaging.PageFormat
+import de.majuwa.android.pdfscan.imaging.PageSize
+import de.majuwa.android.pdfscan.imaging.PaperEstimator
+import de.majuwa.android.pdfscan.imaging.PaperField
+import de.majuwa.android.pdfscan.imaging.PixelSource
+import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.imaging.Resampler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
+
+/** Long edge of the rendering from which the paper white is estimated. */
+private const val ANALYSIS_EDGE = 1024
+private const val BAND_ROWS = 128
+private const val MM_PER_INCH = 25.4
+
+/** One renderer turn for the whole app, to limit memory. */
+private val appGate = RenderGate()
+
+/**
+ * A rendered page. [size] is the full output size of the page, also when [bitmap] is a smaller
+ * preview. [paper] is the estimated paper white, or null when correction is switched off.
+ */
+class RenderedPage(
+    val bitmap: Bitmap,
+    val size: PageSize,
+    val paper: PaperField?,
+)
+
+/** Renders a page from its original photo, for previews and the export alike. */
+class PageRenderer(
+    private val gate: RenderGate = appGate,
+) {
+    /**
+     * Renders [page] of [photo] in [format]. With [maxEdge] the longer side has at most that many
+     * pixels. Throws [UnreadablePhotoException] or [RenderBusyException]; can be cancelled.
+     */
+    suspend fun render(
+        photo: File,
+        page: Page,
+        format: PageFormat,
+        maxEdge: Int? = null,
+    ): RenderedPage =
+        withContext(Dispatchers.Default) {
+            gate.run {
+                val source = PhotoDecoder.read(photo)
+                val outline = page.outline.turned(page.quarterTurns)
+                val size = PageSize.of(outline, source.uprightWidth, source.uprightHeight, format)
+                // Estimated first, so that its bitmap is gone before the large one is decoded.
+                val paper = if (page.correction) estimatePaper(source, outline, size) else null
+                ensureActive()
+
+                val scale = minOf(1.0, (maxEdge ?: Int.MAX_VALUE).toDouble() / maxOf(size.widthPx, size.heightPx))
+                val width = (size.widthPx * scale).roundToInt().coerceAtLeast(1)
+                val height = (size.heightPx * scale).roundToInt().coerceAtLeast(1)
+                val bitmap =
+                    withPagePixels(source, outline, size.sourceDpi / (size.dpi * scale), width, height) { resampler ->
+                        val output = createBitmap(width, height)
+                        var complete = false
+                        try {
+                            val band = IntArray(width * minOf(BAND_ROWS, height))
+                            for (row in 0 until height step BAND_ROWS) {
+                                ensureActive()
+                                val rows = minOf(BAND_ROWS, height - row)
+                                resampler.fill(row, rows, band)
+                                paper?.apply(band, width, height, row, rows)
+                                output.setPixels(band, 0, width, 0, row, width, rows)
+                            }
+                            complete = true
+                            output
+                        } finally {
+                            if (!complete) output.recycle()
+                        }
+                    }
+                RenderedPage(bitmap, size, paper)
+            }
+        }
+
+    /** Uses only the photo, outline and format, so preview and export get the same field. */
+    private fun estimatePaper(
+        source: Photo,
+        outline: Quad,
+        size: PageSize,
+    ): PaperField {
+        val longMm = maxOf(size.widthMm, size.heightMm)
+        val width = (size.widthMm / longMm * ANALYSIS_EDGE).roundToInt()
+        val height = (size.heightMm / longMm * ANALYSIS_EDGE).roundToInt()
+        val dpi = ANALYSIS_EDGE / (longMm / MM_PER_INCH)
+        val pixels = IntArray(width * height)
+        withPagePixels(source, outline, size.sourceDpi / dpi, width, height) { it.fill(0, height, pixels) }
+        return PaperEstimator.estimate(pixels, width, height)
+    }
+
+    /** Decodes the outline's region and releases it after [use]. */
+    private inline fun <T> withPagePixels(
+        source: Photo,
+        outline: Quad,
+        sourcePerOutput: Double,
+        width: Int,
+        height: Int,
+        use: (Resampler) -> T,
+    ): T {
+        val bounds = storedRegion(outline, source.orientation, source.storedWidth, source.storedHeight)
+        val sample = sampleSize(sourcePerOutput, bounds.width, bounds.height)
+        val region = bounds.aligned(sample, source.storedWidth, source.storedHeight)
+        val decoded = PhotoDecoder.decode(source, region, sample)
+        return try {
+            val map =
+                RegionMap(Homography(outline), source.orientation, source.storedWidth, source.storedHeight, region)
+            use(Resampler(BitmapPixelSource(decoded), map, width, height))
+        } finally {
+            decoded.recycle()
+        }
+    }
+}
+
+private class BitmapPixelSource(
+    private val bitmap: Bitmap,
+) : PixelSource {
+    override val width = bitmap.width
+    override val height = bitmap.height
+
+    override fun read(
+        left: Int,
+        top: Int,
+        width: Int,
+        height: Int,
+        destination: IntArray,
+    ) = bitmap.getPixels(destination, 0, width, left, top, width, height)
+}

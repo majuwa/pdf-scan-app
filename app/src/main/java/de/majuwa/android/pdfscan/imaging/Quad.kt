@@ -1,15 +1,18 @@
 package de.majuwa.android.pdfscan.imaging
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.hypot
 
 /** A point as fractions (0..1) of the upright photo; x grows to the right, y downwards. */
+@Serializable
 data class Point(
     val x: Double,
     val y: Double,
 )
 
 /** The page outline: four corners, clockwise on screen, starting at the top left of the page. */
+@Serializable
 data class Quad(
     val topLeft: Point,
     val topRight: Point,
