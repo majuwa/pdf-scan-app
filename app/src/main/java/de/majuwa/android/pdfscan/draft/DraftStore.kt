@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -37,6 +38,8 @@ private data class Header(
  */
 class DraftStore(
     private val folder: File,
+    // Returns when the written bytes are on the disk.
+    private val sync: (FileOutputStream) -> Unit = { it.fd.sync() },
     // A file that cannot be deleted stays and is tried again after the next load.
     private val delete: (File) -> Unit = { it.delete() },
 ) {
@@ -47,6 +50,18 @@ class DraftStore(
 
     /** The file of the photo with the name [name]. */
     fun photoFile(name: String): File = File(folder, name)
+
+    /** Copies [input] into the photo [name]. It is on the disk before a saved scan can refer to it. */
+    fun writePhoto(
+        name: String,
+        input: InputStream,
+    ) {
+        Files.createDirectories(folder.toPath())
+        FileOutputStream(photoFile(name)).use {
+            input.copyTo(it)
+            sync(it)
+        }
+    }
 
     /** Reads the stored scan and, only when that worked, deletes the files that it does not use. */
     fun load(): LoadResult {
@@ -102,7 +117,7 @@ class DraftStore(
         val temporary = File(folder, TEMPORARY_FILE)
         FileOutputStream(temporary).use {
             it.write(json.encodeToString(draft).toByteArray())
-            it.fd.sync()
+            sync(it)
         }
         Files.move(
             temporary.toPath(),

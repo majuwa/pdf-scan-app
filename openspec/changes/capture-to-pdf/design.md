@@ -29,6 +29,7 @@ Capture uses `ActivityResultContracts.TakePicture` with a `FileProvider` URI tha
 - Cost: one round trip to the camera app per page.
 - The name of the pending photo is on disk before the camera opens. After process death the result can arrive before the draft is loaded, so the callback waits for the load and then matches it.
 - "Success" from the camera app is not trusted: the file counts as a page only if its header can be decoded. An empty or broken file is deleted and reported.
+- Only one capture can be open in a process, and each gets a new file name, so a double tap cannot overwrite a stored page. After process death a new capture replaces the pending one.
 - A missing camera app shows up as `ActivityNotFoundException` at launch. It is caught, the pending name is cleared, and a message is shown.
 
 ### 3. System photo picker, copy at once
@@ -47,6 +48,10 @@ fun interface PageMap { fun map(u: Double, v: Double, out: DoubleArray) }
 ```
 A homography implements it now. A Coons patch or a model grid can implement it later, with the same resampler. Outline points are stored as fractions of the upright photo, so they do not depend on the decode size. A quarter turn only changes which outline corner is the top left one; no pixels are rotated separately.
 
+A corner set by hand is rarely exact, and a corner just outside the page leaves a dark sliver of the table along an edge. The renderer therefore maps the points (t, t) to (1-t, 1-t), with t = 0.004, through the outline's homography and uses these four points as the outline. Page size, paper analysis, preview and export all use this inner outline; the stored corners do not change. Four points fix a homography, so the inner one is the outer one limited to that range: nothing is distorted and the proportions stay. The page size is computed from the inner outline, so the photo is still never enlarged. The outline view shows the photo and the stored corners without the trim.
+- Alternative: enlarge the margin only where a dark sliver is detected. Rejected for now, because it needs edge detection.
+- Cost: about 1 mm of an A4 page is lost at each side.
+
 ### 6. Page format and output size
 The format belongs to the scan, the orientation to the page. Orientation compares the mean lengths of opposite outline edges in photo pixels after the turn.
 
@@ -63,6 +68,7 @@ The field is estimated on its own small rendering of the page, 1024 px on the lo
    - bright for its surroundings: at least 0.85 of the 90th percentile among neighbouring tiles;
    - flat on the bright side: the 90th and 50th luma percentiles are at most 0.04 apart (photos vary in both directions, text only towards dark);
    - similar in colour to the median of the brightest quarter of all tiles: channel ratios within 0.12.
+   A flat mid-tone area, for example in a printed photo, passes these tests in its inside, but not at its border, where the surroundings are brighter. So it forms a connected region of candidates of its own. The paper starts from the brightest region (median luma) among those with at least 10% of the tiles of the largest one. Another region joins when the median luma ratio of its tiles nearest to the paper to the paper tiles next to them is at least 0.85 minus 0.003 for each tile step between them, which allows light that falls off across a printed photo. This repeats until nothing joins; the rest are not candidates.
 3. Pick the starting model by coverage, checked in this order. A cell of a 4 × 4 grid counts if 10% of its tiles are candidates.
 
    | Order | Condition | Model |
@@ -73,7 +79,7 @@ The field is estimated on its own small rendering of the page, 1024 px on the lo
    | 4 | anything else | **Uniform**: median per channel |
 
 4. Fit the model per channel with 15 rounds of reweighted least squares, weight `1 / (1 + (r / 0.03)²)`. If more than 40% of the candidates miss the fit by over 0.06, go down one step (curved, plane, uniform) and fit again. Uniform is always accepted.
-5. Clamp the field per channel to 0.95 × the lowest and 1.05 × the highest accepted tile value. This contains the poor extrapolation of polynomials. A floor of 0.1 only prevents division by tiny values.
+5. Clamp the field per channel to 0.95 × the lowest and 1.05 × the highest value of the tiles that follow the fit (miss it by at most 0.06 in every channel; all candidates if none does). This contains the poor extrapolation of polynomials. A floor of 0.1 only prevents division by tiny values.
 6. Output = pixel / field × 0.97, clipped.
 
 The brief used a floor of 0.45. As a limit per channel it would leave a yellow cast in warm light: paper at 0.62 / 0.52 / 0.38 needs a blue field below 0.45.

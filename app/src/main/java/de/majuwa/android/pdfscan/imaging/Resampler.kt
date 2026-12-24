@@ -103,10 +103,17 @@ class Resampler(
         val y1 = minOf(y0 + 1, boxHeight - 1)
         val fx = x - x0
         val fy = y - y0
-        val p00 = pixels[y0 * boxWidth + x0]
-        val p10 = pixels[y0 * boxWidth + x1]
-        val p01 = pixels[y1 * boxWidth + x0]
-        val p11 = pixels[y1 * boxWidth + x1]
+        var p00 = pixels[y0 * boxWidth + x0]
+        var p10 = pixels[y0 * boxWidth + x1]
+        var p01 = pixels[y1 * boxWidth + x0]
+        var p11 = pixels[y1 * boxWidth + x1]
+        // Only images such as PNGs have transparency. A page is opaque, so it shows white.
+        if (p00 and p10 and p01 and p11 and OPAQUE != OPAQUE) {
+            p00 = onWhite(p00)
+            p10 = onWhite(p10)
+            p01 = onWhite(p01)
+            p11 = onWhite(p11)
+        }
 
         fun mix(
             c00: Int,

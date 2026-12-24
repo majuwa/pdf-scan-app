@@ -12,6 +12,7 @@ import de.majuwa.android.pdfscan.imaging.PixelSource
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.Resampler
+import de.majuwa.android.pdfscan.imaging.trimmed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -56,7 +57,7 @@ class PageRenderer(
         withContext(Dispatchers.Default) {
             gate.run {
                 val source = PhotoDecoder.read(photo)
-                val outline = page.outline.turned(page.quarterTurns)
+                val outline = page.outline.turned(page.quarterTurns).trimmed()
                 val size = PageSize.of(outline, source.uprightWidth, source.uprightHeight, format)
                 // Estimated first, so that its bitmap is gone before the large one is decoded.
                 val paper = if (page.correction) estimatePaper(source, outline, size) else null

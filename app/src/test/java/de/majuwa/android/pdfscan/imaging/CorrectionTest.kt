@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val SIDE = 40
+private val MID_TONES = listOf(0.45, 0.55, 0.65)
 
 class CorrectionTest {
     /** A candidate mask of 40 x 40 tiles with paper in the given cells (row to column) of the 4 x 4 grid. */
@@ -137,6 +138,59 @@ class CorrectionTest {
         val result = page.sample(page.corrected(), 0.99, 0.5)
         val darkestPaper = 1 - 0.3 * 0.7
         result.forEach { assertTrue(it <= photo / darkestPaper * 0.97 / 0.95 + 0.01) }
+    }
+
+    /** A flat area without paper must not be brightened beyond what the darkest paper needs. */
+    private fun assertNotWashedOut(
+        factor: Double,
+        darkestPaper: Double,
+        page: TestPage,
+        position: Pair<Double, Double>,
+    ) {
+        val result = page.sample(page.corrected(), position.first, position.second)
+        val limit = WARM.map { it * factor / (it * darkestPaper) * 0.97 / 0.95 + 0.01 }
+        result.forEachIndexed { channel, value ->
+            assertTrue("$factor at $position: $value", value <= limit[channel])
+        }
+    }
+
+    @Test
+    fun flatMidToneAreaAtThePageEdgeStaysDark() {
+        for (factor in MID_TONES) {
+            val page = TestPage { u, _ -> scaled(WARM, if (u > 0.7) factor else 1.0) }
+            assertNotWashedOut(factor, 1.0, page, 0.99 to 0.5)
+            assertNotWashedOut(factor, 1.0, page, 0.85 to 0.1)
+        }
+    }
+
+    @Test
+    fun flatMidToneAreaNextToPaperWithAFalloffStaysDark() {
+        for (factor in MID_TONES) {
+            // The area has this share of the brightness of the paper next to it.
+            val area = factor * (1 - 0.3 * 0.7)
+            val page = TestPage { u, _ -> scaled(WARM, if (u > 0.7) area else 1 - 0.3 * u) }
+            assertNotWashedOut(area, 1 - 0.3 * 0.7, page, 0.99 to 0.5)
+            val paper = page.sample(page.corrected(), 0.3, 0.5)
+            paper.forEach { assertEquals(0.97, it, 0.02) }
+        }
+    }
+
+    @Test
+    fun largeFlatMidToneAreaStaysDark() {
+        for (factor in MID_TONES) {
+            // More flat area than paper, and an area inside the page.
+            val half = TestPage { _, v -> scaled(WARM, if (v > 0.4) factor else 1.0) }
+            assertNotWashedOut(factor, 1.0, half, 0.5 to 0.8)
+            val inner = TestPage { u, v -> scaled(WARM, if (u in 0.2..0.8 && v in 0.3..0.7) factor else 1.0) }
+            assertNotWashedOut(factor, 1.0, inner, 0.5 to 0.5)
+        }
+    }
+
+    @Test
+    fun paperBehindAPhotoAcrossThePageIsStillCorrected() {
+        val paint = noise()
+        val page = TestPage { u, v -> if (v in 0.35..0.65) paint(u, v) else scaled(WARM, 1 - 0.3 * v) }
+        assertNeutralAndEven(page, 0.5 to 0.05, 0.5 to 0.3, 0.5 to 0.7, 0.5 to 0.95)
     }
 
     @Test

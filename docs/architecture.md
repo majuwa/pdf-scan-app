@@ -23,6 +23,7 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 ```text
 camera app / photo picker
   -> photo file in private storage (never changed)  + settings (outline, turn, correction)
+  -> inner outline: 0.4% trimmed per side (stored corners unchanged)
   -> decode only the outline's region, sRGB, at most 24 MP
      (orientation is applied to coordinates, not pixels)
   -> PageMap: output page -> photo          (4 corners now, curved later)
@@ -35,6 +36,8 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Rules
 
+- Transparent parts of a picture are shown white.
+- Flat mid-tone areas behind a brightness step are not paper, and only tiles that follow the fit set the range of the correction.
 - The original photo is the only source. Results are always rendered again from it.
 - Outline points are fractions (0..1) of the upright photo.
 - One page is rendered at a time, to limit memory. Waiting for the turn has a time limit.
@@ -46,6 +49,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 - Two screens, page list and page editor (outline and result). The current screen is state in `ScanViewModel`.
 - A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
+- One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name.
 - The activity result callbacks are registered with the activity, so that results arrive after the app was stopped. `ScanSession` makes them wait for the stored scan.
 - The photo folder `files/scan` is shared with the camera app through a `FileProvider`, one file at a time.
 - The outline view shows the photo turned by the page's quarter turns. The stored outline always refers to the upright photo.

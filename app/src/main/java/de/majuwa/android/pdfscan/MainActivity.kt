@@ -15,14 +15,11 @@ import de.majuwa.android.pdfscan.ui.PdfScanTheme
 import de.majuwa.android.pdfscan.ui.ScanActions
 import de.majuwa.android.pdfscan.ui.ScanApp
 import de.majuwa.android.pdfscan.ui.ScanViewModel
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.io.File
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ScanViewModel by viewModels()
-    private var captureStart: Job? = null
 
     // Registered with the activity, so that a result still arrives after the app was stopped.
     private val takePicture =
@@ -46,19 +43,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun takePhoto() {
-        if (captureStart?.isActive == true) return
-        captureStart =
-            lifecycleScope.launch {
-                val file = viewModel.prepareCapture() ?: return@launch
-                launchCamera(file)
+        lifecycleScope.launch {
+            viewModel.takePhoto {
+                takePicture.launch(FileProvider.getUriForFile(this@MainActivity, "$packageName.photos", it))
             }
-    }
-
-    private fun launchCamera(file: File) {
-        try {
-            takePicture.launch(FileProvider.getUriForFile(this, "$packageName.photos", file))
-        } catch (ignored: ActivityNotFoundException) {
-            viewModel.captureUnavailable()
         }
     }
 

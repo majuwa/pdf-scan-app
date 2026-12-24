@@ -83,6 +83,18 @@ class ResamplerTest {
     }
 
     @Test
+    fun transparentPixelsAreBlendedOntoWhite() {
+        // Fully transparent, half transparent black, half transparent red and opaque black.
+        val pixels = intArrayOf(0, 0x80 shl 24, (0x80 shl 24) or 0xFF0000, BLACK)
+        val result =
+            render(IntArrayPixelSource(pixels, 4, 1), { u, v, out ->
+                out[0] = u
+                out[1] = v
+            }, 4, 1, 1)
+        assertArrayEquals(intArrayOf(WHITE, opaque(127, 127, 127), opaque(255, 127, 127), BLACK), result)
+    }
+
+    @Test
     fun neverReadsOutsideTheImage() {
         // IntArrayPixelSource fails on a rectangle outside the image.
         val source = IntArrayPixelSource(IntArray(5 * 3) { WHITE }, 5, 3)

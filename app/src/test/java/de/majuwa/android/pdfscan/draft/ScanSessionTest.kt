@@ -134,6 +134,34 @@ class ScanSessionTest {
     }
 
     @Test
+    fun `a second capture is refused until the first one came back`() {
+        val session = loadedSession()
+        val first = runBlocking { session.prepareCapture() } ?: error("no file")
+        first.writeText(PHOTO)
+
+        assertNull(runBlocking { session.prepareCapture() })
+        assertTrue(first.exists())
+
+        runBlocking { session.captureFinished(true) }
+        val second = runBlocking { session.prepareCapture() } ?: error("no file")
+
+        assertTrue(second.name != first.name)
+        assertTrue(first.exists())
+    }
+
+    @Test
+    fun `a capture that never came back is replaced by one with a new name`() {
+        val lost = runBlocking { loadedSession().prepareCapture() } ?: error("no file")
+        lost.writeText(PHOTO)
+
+        val file = runBlocking { loadedSession().prepareCapture() } ?: error("no file")
+
+        assertTrue(file.name != lost.name)
+        assertFalse(lost.exists())
+        assertEquals(file.name, runBlocking { loadedSession().draft() }?.pendingCapture)
+    }
+
+    @Test
     fun `a cancelled capture leaves nothing`() {
         val session = loadedSession()
         val file = runBlocking { session.prepareCapture() } ?: error("no file")

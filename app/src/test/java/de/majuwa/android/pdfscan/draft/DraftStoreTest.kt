@@ -139,4 +139,17 @@ class DraftStoreTest {
         assertEquals(LoadResult.Loaded(Draft()), DraftStore(folder).load())
         assertEquals(listOf("draft.json"), files())
     }
+
+    @Test
+    fun `a photo is on the disk before the scan can refer to it`() {
+        val folder = File(temporary.root, "synced")
+        val synced = mutableListOf<Long>()
+        val store = DraftStore(folder, sync = { synced += it.channel.size() })
+        store.load()
+
+        store.writePhoto("p.jpg", "photo".byteInputStream())
+
+        assertEquals(listOf(5L), synced)
+        assertFalse(File(folder, "draft.json").exists())
+    }
 }

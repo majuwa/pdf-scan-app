@@ -6,7 +6,7 @@ Status: first version. Tested on an emulator with generated pages; results with 
 
 ## Features
 - Take page photos with the phone's camera app, or add existing photos.
-- Mark each page with four corners and turn it in 90° steps.
+- Mark each page with four corners and turn it in 90° steps. A strip of 0.4% at each side of the outline is left out, so that the table around the page does not show.
 - Straighten to A4, A5, US Letter or a custom size (50 to 500 mm per side), one format per scan.
 - Remove colour cast and uneven light by using the paper white; can be switched off per page.
 - Reorder and delete pages. The current scan survives an app restart.

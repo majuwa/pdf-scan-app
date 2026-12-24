@@ -18,8 +18,12 @@ object PaperEstimator {
             val coefficients = List(CHANNELS) { fitChannel(paper, it, model) }.filterNotNull()
             val fits =
                 coefficients.size == CHANNELS &&
-                    (model == CorrectionModel.UNIFORM || missShare(paper, coefficients) <= Limits.MAX_MISS_SHARE)
-            if (fits) return field(model, coefficients, paper)
+                    (
+                        model == CorrectionModel.UNIFORM ||
+                            paper.count { misses(it, coefficients) } <= Limits.MAX_MISS_SHARE * paper.size
+                    )
+            // Only tiles that follow the fit set the range of the field.
+            if (fits) return field(model, coefficients, paper.filterNot { misses(it, coefficients) }.ifEmpty { paper })
             model = CorrectionModel.entries[model.ordinal - 1]
         }
         val unused = DoubleArray(CHANNELS)
@@ -51,18 +55,14 @@ object PaperEstimator {
         }
     }
 
-    private fun missShare(
-        paper: List<Tile>,
+    private fun misses(
+        tile: Tile,
         coefficients: List<DoubleArray>,
-    ): Double {
-        val misses =
-            paper.count { tile ->
-                val terms = basis(tile.u, tile.v)
-                (0 until CHANNELS).any {
-                    abs(tile.colour[it] - evaluate(coefficients[it], terms)) > Limits.MAX_RESIDUAL
-                }
-            }
-        return misses.toDouble() / paper.size
+    ): Boolean {
+        val terms = basis(tile.u, tile.v)
+        return (0 until CHANNELS).any {
+            abs(tile.colour[it] - evaluate(coefficients[it], terms)) > Limits.MAX_RESIDUAL
+        }
     }
 
     private fun field(

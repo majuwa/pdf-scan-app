@@ -47,12 +47,14 @@ class PdfExporterTest {
     private val draft = Draft(pages = listOf(Page("a"), Page("b"), Page("c")))
     private val rendered = mutableListOf<String>()
 
-    private fun exporter(render: suspend (Page) -> Unit = {}) =
-        PdfExporter(temporary.root, { page, format ->
-            render(page)
-            rendered += page.photo
-            EncodedPage(byteArrayOf(1, 2, 3), 10, 14, format.shortMm, format.longMm)
-        })
+    private fun exporter(
+        jpegSize: Int = 3,
+        render: suspend (Page) -> Unit = {},
+    ) = PdfExporter(temporary.root, { page, format ->
+        render(page)
+        rendered += page.photo
+        EncodedPage(ByteArray(jpegSize), 10, 14, format.shortMm, format.longMm)
+    })
 
     private fun cached(): List<String> =
         temporary.root
@@ -102,13 +104,43 @@ class PdfExporterTest {
             }
 
         runBlocking {
-            val export = launch { exporter().export(draft, target) { _, _ -> } }
+            val export = launch { exporter(jpegSize = 3 * DEFAULT_BUFFER_SIZE).export(draft, target) { _, _ -> } }
             cancel = { export.cancel() }
             export.join()
             assertTrue(export.isCancelled)
         }
 
         assertTrue(target.deleted)
+        assertEquals(emptyList<String>(), cached())
+    }
+
+    @Test
+    fun `a cancel that arrives when the file is complete does not undo the export`() {
+        lateinit var cancel: () -> Unit
+        val written = ByteArrayOutputStream()
+        val target =
+            FakeTarget {
+                object : OutputStream() {
+                    override fun write(b: Int) = written.write(b)
+
+                    override fun close() = cancel()
+                }
+            }
+        var finished = false
+
+        runBlocking {
+            val export =
+                launch {
+                    exporter().export(draft, target) { _, _ -> }
+                    finished = true
+                }
+            cancel = { export.cancel() }
+            export.join()
+        }
+
+        assertTrue(finished)
+        assertTrue(written.toString(Charsets.ISO_8859_1.name()).endsWith("%%EOF\n"))
+        assertFalse(target.deleted)
         assertEquals(emptyList<String>(), cached())
     }
 

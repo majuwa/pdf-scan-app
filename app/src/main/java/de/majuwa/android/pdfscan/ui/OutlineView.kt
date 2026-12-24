@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +88,9 @@ private fun OutlineEditor(
     modifier: Modifier,
     onOutline: (Quad) -> Unit,
 ) {
-    var outline by remember(page.outline) { mutableStateOf(page.outline) }
+    // One state per page: the gesture handler below lives longer than one stored outline.
+    var outline by remember(page.photo) { mutableStateOf(page.outline) }
+    LaunchedEffect(page.photo, page.outline) { outline = page.outline }
     var dragged by remember { mutableStateOf<Int?>(null) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val latestOutline by rememberUpdatedState(onOutline)

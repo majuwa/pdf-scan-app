@@ -107,8 +107,10 @@ class ScanViewModel(
         viewModelScope.launch { saving { session.block() } }
     }
 
-    /** The file for the camera app, or null when the capture cannot start. */
-    suspend fun prepareCapture(): File? = saving { session.prepareCapture() }
+    /** Starts a capture unless one is still open; [launch] opens the camera app for the file. */
+    suspend fun takePhoto(launch: (File) -> Unit) {
+        if (saving { session.capture(launch) } == false) report(Message.NoCamera)
+    }
 
     fun captureFinished(success: Boolean) {
         viewModelScope.launch {
@@ -118,11 +120,6 @@ class ScanViewModel(
                 CaptureResult.Nothing, null -> Unit
             }
         }
-    }
-
-    fun captureUnavailable() {
-        report(Message.NoCamera)
-        change { captureFinished(false) }
     }
 
     fun importPhotos(uris: List<Uri>) {

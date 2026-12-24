@@ -45,7 +45,7 @@ internal class TileGrid(
             DoubleArray(CHANNELS) { channel ->
                 brightest.map { it.colour[channel] }.toDoubleArray().median()
             }
-        return BooleanArray(tiles.size) { isPaper(it, reference) }
+        return withoutSteps(BooleanArray(tiles.size) { isPaper(it, reference) })
     }
 
     private fun isPaper(

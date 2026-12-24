@@ -4,6 +4,7 @@ import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.pdf.PdfWriter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -63,22 +64,27 @@ class PdfExporter(
         target: ExportTarget,
         progress: (Int, Int) -> Unit,
     ) {
-        withContext(dispatcher) {
-            var cache: File? = null
-            var opened = false
-            var complete = false
-            try {
-                if (draft.pages.isEmpty()) throw IOException("The scan has no pages")
-                val file = File.createTempFile(CACHE_PREFIX, CACHE_SUFFIX, cacheDir)
-                cache = file
-                write(draft, file, progress)
-                target.open().also { opened = true }.use { copy(file, it) }
-                complete = true
-            } finally {
-                cache?.delete()
-                // A file that was there before and was not touched is not ours to remove.
-                if (!complete && (opened || target.isEmpty())) target.delete()
+        var complete = false
+        try {
+            withContext(dispatcher) {
+                var cache: File? = null
+                var opened = false
+                try {
+                    if (draft.pages.isEmpty()) throw IOException("The scan has no pages")
+                    val file = File.createTempFile(CACHE_PREFIX, CACHE_SUFFIX, cacheDir)
+                    cache = file
+                    write(draft, file, progress)
+                    target.open().also { opened = true }.use { copy(file, it) }
+                    complete = true
+                } finally {
+                    cache?.delete()
+                    // A file that was there before and was not touched is not ours to remove.
+                    if (!complete && (opened || target.isEmpty())) target.delete()
+                }
             }
+        } catch (e: CancellationException) {
+            // Cancelled after the last byte was stored: the export is finished.
+            if (!complete) throw e
         }
     }
 
@@ -113,6 +119,5 @@ class PdfExporter(
             }
         }
         output.flush()
-        coroutineContext.ensureActive()
     }
 }

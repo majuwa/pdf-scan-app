@@ -57,6 +57,17 @@ The system SHALL map the outline to a full page with the exact proportions of th
 - **WHEN** the turned outline is wider than high and the format is A4
 - **THEN** the result is 297 mm wide and 210 mm high
 
+### Requirement: Trim the page edge
+The system SHALL leave out a strip of 0.4% of the page at each side of the outline, so that slivers of the surface around the page do not appear. The stored corners SHALL stay unchanged, the proportions SHALL be kept and the photo SHALL NOT be enlarged.
+
+#### Scenario: Corners slightly outside the page
+- **WHEN** each corner lies up to 0.3% of the page size outside the page
+- **THEN** neither the preview nor the PDF shows the surface around the page
+
+#### Scenario: Outline after export
+- **WHEN** the user reopens the outline of an exported page
+- **THEN** the corners are where the user put them
+
 ### Requirement: Preview the result
 The system SHALL show the straightened and colour-corrected page before export.
 

@@ -23,7 +23,18 @@ class CustomSizeTest {
 
     @Test
     fun `text that is not a number is refused`() {
-        for (text in listOf("", " ", "abc", "-100", "1e2", "100f", "NaN", "1.000,5")) {
+        for (text in listOf(
+            "",
+            " ",
+            "abc",
+            "-100",
+            "1e2",
+            "100f",
+            "NaN",
+            "1.000,5",
+            "\u0662\u0661\u0660",
+            "\uFF12\uFF11\uFF10",
+        )) {
             assertNull(text, parseSide(text))
         }
     }

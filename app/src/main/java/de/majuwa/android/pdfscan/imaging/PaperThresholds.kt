@@ -38,6 +38,12 @@ internal object PaperThresholds {
     const val PLANE_MIN_CELLS = 4
     const val PLANE_MIN_LINES = 2
 
+    /** A region of candidates smaller than this share of the largest one is not the paper to start from. */
+    const val MAIN_REGION_SHARE = 0.1
+
+    /** How much darker than the nearest paper a region may be for each tile between them. */
+    const val FALLOFF_PER_TILE = 0.003
+
     const val FIT_ROUNDS = 15
     const val FIT_SCALE = 0.03
 

@@ -24,7 +24,7 @@ class DocumentTarget(
             false
         }
 
-    override fun open(): OutputStream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot write")
+    override fun open(): OutputStream = openForWriting { resolver.openOutputStream(uri, "wt") }
 
     override fun delete() {
         // Not every provider can delete; then the unfinished file stays.
@@ -43,3 +43,15 @@ class DocumentTarget(
         }
     }
 }
+
+private const val CANNOT_WRITE = "Cannot write"
+
+/** [open] with every way in which a document provider refuses turned into an [IOException]. */
+internal fun openForWriting(open: () -> OutputStream?): OutputStream =
+    try {
+        open() ?: throw IOException(CANNOT_WRITE)
+    } catch (e: IllegalArgumentException) {
+        throw IOException(CANNOT_WRITE, e)
+    } catch (e: UnsupportedOperationException) {
+        throw IOException(CANNOT_WRITE, e)
+    }

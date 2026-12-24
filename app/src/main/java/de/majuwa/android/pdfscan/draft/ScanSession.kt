@@ -13,6 +13,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -57,6 +58,9 @@ class ScanSession(
     private val mutableState = MutableStateFlow<ScanState>(ScanState.Loading)
     private val loaded = CompletableDeferred<Unit>()
 
+    // Not stored: after the process was stopped, a new capture must be possible.
+    private val capturing = AtomicBoolean()
+
     val state: StateFlow<ScanState> = mutableState.asStateFlow()
 
     fun photoFile(name: String): File = store.photoFile(name)
@@ -99,19 +103,30 @@ class ScanSession(
 
     /**
      * Stores the name of the next camera photo and returns the file for it, or null when no page
-     * can be added. A capture that never came back is replaced.
+     * can be added or a capture of this process has not come back yet. Every capture gets a new
+     * name, and a capture that never came back is replaced.
      */
-    suspend fun prepareCapture(): File? =
-        onScan {
-            val name = it.pendingCapture ?: "${newName()}.jpg"
-            commit(it.copy(pendingCapture = name))
-            remove(name)
-            photoFile(name)
+    suspend fun prepareCapture(): File? {
+        if (!capturing.compareAndSet(false, true)) return null
+        var file: File? = null
+        try {
+            file =
+                onScan {
+                    val name = "${newName()}.jpg"
+                    commit(it.copy(pendingCapture = name))
+                    it.pendingCapture?.let(::remove)
+                    photoFile(name)
+                }
+        } finally {
+            if (file == null) capturing.set(false)
         }
+        return file
+    }
 
     /** Ends the pending capture. [success] is what the camera app reported. */
-    suspend fun captureFinished(success: Boolean): CaptureResult =
-        onScan {
+    suspend fun captureFinished(success: Boolean): CaptureResult {
+        capturing.set(false)
+        return onScan {
             val name = it.pendingCapture ?: return@onScan CaptureResult.Nothing
             val done = it.copy(pendingCapture = null)
             val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
@@ -124,6 +139,7 @@ class ScanSession(
                 if (success) CaptureResult.Unreadable else CaptureResult.Nothing
             }
         } ?: CaptureResult.Nothing
+    }
 
     /**
      * Copies each source into the scan and appends it as a page, in the given order.
@@ -143,10 +159,9 @@ class ScanSession(
 
     private suspend fun importOne(source: () -> InputStream?): Boolean {
         val name = newName()
-        val file = photoFile(name)
         val added =
             try {
-                val copied = copy(source, file) && isPhoto(file)
+                val copied = copy(source, name) && isPhoto(photoFile(name))
                 if (copied) edit { it.add(Page(name)) }
                 copied
             } catch (ignored: IOException) {
@@ -161,13 +176,10 @@ class ScanSession(
 
     private fun copy(
         source: () -> InputStream?,
-        file: File,
+        name: String,
     ): Boolean {
         val input = source() ?: return false
-        input.use {
-            file.parentFile?.mkdirs()
-            file.outputStream().use { output -> it.copyTo(output) }
-        }
+        input.use { store.writePhoto(name, it) }
         return true
     }
 

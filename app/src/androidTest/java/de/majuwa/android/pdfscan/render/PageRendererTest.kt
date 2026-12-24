@@ -151,6 +151,43 @@ class PageRendererTest {
     }
 
     @Test
+    fun cornersSlightlyOutsideThePageShowNoTable() {
+        // Each corner lies 0.3% of the page size outside the page.
+        val centreX = CORNERS.filterIndexed { index, _ -> index % 2 == 0 }.average().toFloat()
+        val centreY = CORNERS.filterIndexed { index, _ -> index % 2 == 1 }.average().toFloat()
+        val (a, b, c, d) =
+            page.outline.corners.map {
+                val x = centreX / PHOTO_WIDTH
+                val y = centreY / PHOTO_HEIGHT
+                Point(x + (it.x - x) * 1.006, y + (it.y - y) * 1.006)
+            }
+        val loose = page.copy(outline = Quad(a, b, c, d), correction = false)
+
+        val bitmap = render(TestPhotos.writeJpeg(photo(), "loose.jpg"), loose).bitmap
+
+        for (x in 0 until bitmap.width) {
+            assertTrue("top at $x", luma(bitmap.getPixel(x, 0)) > 100)
+            assertTrue("bottom at $x", luma(bitmap.getPixel(x, bitmap.height - 1)) > 100)
+        }
+        for (y in 0 until bitmap.height) {
+            assertTrue("left at $y", luma(bitmap.getPixel(0, y)) > 100)
+            assertTrue("right at $y", luma(bitmap.getPixel(bitmap.width - 1, y)) > 100)
+        }
+    }
+
+    @Test
+    fun transparentPartsOfAPngAreWhite() {
+        val file = TestPhotos.file("transparent.png")
+        file.outputStream().use {
+            assertTrue(createBitmap(600, 800).compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+
+        val bitmap = render(file, page.copy(correction = false)).bitmap
+
+        assertEquals(Color.WHITE, bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+    }
+
+    @Test
     fun previewAndExportUseTheSameCorrection() {
         val file = TestPhotos.writeJpeg(photo(), "same.jpg")
         val full = render(file)
