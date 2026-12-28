@@ -89,9 +89,14 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
 
   instrumented-tests:
-    name: Device Tests
+    name: Device Tests (API ${{ matrix.api-level }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The app's minSdk (Android 15) and targetSdk (Android 17).
+        api-level: [ '35', '37.0' ]
 
     steps:
       # The emulator needs more disk space than the runner has free.
@@ -121,11 +126,10 @@ jobs:
       - name: Build app and test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest
 
-      # API 35 is the app's minSdk.
       - name: Run instrumented tests on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           # The rendering tests work with photos of up to 50 megapixels.
           heap-size: 512M
@@ -136,5 +140,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: instrumented-test-results
+          name: instrumented-test-results-api-${{ matrix.api-level }}
           path: app/build/reports/androidTests/connected/

@@ -64,7 +64,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Device tests
 
-CI runs them on an API 35 emulator, where the tests that need real pages are skipped. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
+CI runs them on API 35 and API 37 emulators, where the tests that need real pages are skipped. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
 
 ### Real pages
 
