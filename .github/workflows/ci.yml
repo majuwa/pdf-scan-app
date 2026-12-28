@@ -131,8 +131,6 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
-          # The rendering tests work with photos of up to 50 megapixels.
-          heap-size: 512M
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest
 

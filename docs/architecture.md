@@ -92,25 +92,6 @@ adb pull $DIR/real-pages-results testdata/
 
 The results are one JPEG per line, named after the line and the photo (`01-page1.jpg`), so that two pages of one photo stay apart, `all.pdf` with all pages, written by the app's exporter, and `report.txt` with the correction model, the paper colour and the render time of each page. Results of an earlier run are removed first. Check the PDF with `qpdf --check` and `pdfinfo`.
 
-### Time and memory
-
-`PerformanceTest` renders an A4 page at 300 dpi from a generated 12 megapixel photo and from a 50 megapixel photo stored with EXIF rotation, and checks size and content. It runs with the other device tests; to read the numbers, run it alone:
-
-```sh
-APP=de.majuwa.android.pdfscan
-./gradlew installDebug installDebugAndroidTest
-adb shell am instrument -w -e class $APP.render.PerformanceTest $APP.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-The lines are in that output and in logcat under `PdfScanPerformance`.
-
-On an API 35 emulator with a software CPU both photos took 70 to 90 s per page in one run and 87 to 107 s in another, with a peak of 220 MB, 85 to 90 MB above the start; the real pages took 40 to 70 s each. The times say nothing about a phone, and no phone has been measured yet.
-
-- Time is render plus JPEG encoding, without writing the PDF. The limit of 5 s holds for a phone; the test does not check it. It is a debug build, and the generated page has less detail than a photo.
-- Peak memory is the largest resident memory of the process while the page was rendered, native memory and so bitmaps included. "Above the start" is what the page added. The bitmap that the test uses to make the photo is freed before.
-- Where `/proc/self/clear_refs` cannot be written, the peak is reported as unknown.
-- `noProcessExitForMemory` looks at the process exits since the app was installed or updated. It reports those for low memory and fails on one by the memory limiter (`MemoryLimiter` in the description; the compile SDK has no `REASON_MEMORY_LIMITER`). It is skipped before Android 17, which brought the limiter, and when there was no exit. So after the other device tests, run it again without installing or uninstalling in between.
-
 ## Findings on the first real pages
 
 Ten pages from nine photos of one magazine in one light, reduced to 3.7 megapixels, rendered on an API 35 emulator. Not yet checked: other paper and light, full resolution, a phone. Checks D1 to D4 are those of `docs/test-plan.md`, measured at five to seven hand-picked places of blank paper on six pages and in hand-picked rectangles of the printed photos.

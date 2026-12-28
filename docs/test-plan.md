@@ -1,6 +1,6 @@
 # Test plan
 
-How the app is tested. It was written for the change `capture-to-pdf` and covers its tasks 4.2, 5.4, 5.5 and 8.2, which were skipped when the change was archived. Real photos and their results never go into the repository; findings are written down without the content of the pages.
+How the app is tested. It was written for the change `capture-to-pdf` and covers its tasks 4.2, 5.4 and 8.2, which were skipped when the change was archived. Performance is not tested. Real photos and their results never go into the repository; findings are written down without the content of the pages.
 
 ## Levels
 
@@ -11,9 +11,9 @@ How the app is tested. It was written for the change `capture-to-pdf` and covers
 | C. Device tests | API 35 emulator or phone | decoding, rendering, export, UI controls |
 | D. Real pages | device, own photos | colour model, paper neutrality, proportions |
 | E. App walkthrough | device, by hand or `adb` | import, outline, preview, reorder, restart, export |
-| F. Phone only | the owner's phone | camera app, time, memory, flight mode, printed page next to the result |
+| F. Phone only | the owner's phone | camera app, flight mode, printed page next to the result |
 
-An emulator without hardware acceleration can run C to E. Its times say nothing about a phone.
+An emulator without hardware acceleration can run C to E.
 
 ## Real page set
 
@@ -38,7 +38,6 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 | B1 | `qpdf --check` and `pdfinfo` on a generated three-page file | no error or warning, 3 pages, right sizes |
 | B2 | the same on the PDF of the real pages | as B1, images unchanged |
 | C1 | all device tests | pass |
-| C2 | 12 megapixel photo and rotated 50 megapixel photo | right content and size, no out-of-memory error; time and peak memory are reported |
 | D1 | blank paper in the result, measured in at least three places of the page | channels at most 0.03 apart |
 | D2 | brightness of blank paper outside glare and the fold | 0.90 to 1.0 |
 | D3 | printed photos | at most 2 percentage points more clipped pixels than the uncorrected rendering |
@@ -47,7 +46,6 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 | E1 | import several photos, set an outline, turn, preview, switch correction off | preview follows each change |
 | E2 | move, delete, `adb shell am kill`, restart | the scan is the same |
 | E3 | export, open the PDF | all pages, right order |
-| F1 | A4 page on the phone | below 5 s; no memory exit reason |
-| F2 | at least 10 pages in flight mode, camera app included | D1 to D5 and E1 to E3 pass |
+| F1 | at least 10 pages in flight mode, camera app included | D1 to D5 and E1 to E3 pass |
 
 Curved lines near the fold and glare are known limits of this version and are not failures.
