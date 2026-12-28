@@ -74,5 +74,7 @@ class PdfToolsTest {
         assertTrue(report, Regex("Pages:\\s+3\\n").containsMatchIn(report))
         val sizes = Regex("Page\\s+\\d+ size:\\s+([\\d.]+ x [\\d.]+) pts").findAll(report).map { it.groupValues[1] }
         assertEquals(report, listOf("595.276 x 841.89", "841.89 x 595.276", "419.528 x 595.276"), sizes.toList())
+        val rotations = Regex("Page\\s+\\d+ rot:\\s+(\\d+)").findAll(report).map { it.groupValues[1] }
+        assertEquals(report, listOf("0", "0", "0"), rotations.toList())
     }
 }

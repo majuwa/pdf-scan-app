@@ -58,6 +58,7 @@ class PdfWriterTest {
             val stored = text.substringAfter("\n$image 0 obj\n").substringAfter("stream\n").take(600)
             assertArrayEquals(images[index], stored.toByteArray(Charsets.ISO_8859_1))
             assertTrue(body(image).contains("/Width 20 /Height 30"))
+            assertTrue(body(image).contains("/ColorSpace /DeviceRGB"))
             assertTrue(body(image).contains("/Filter /DCTDecode /Length 600"))
         }
     }

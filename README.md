@@ -2,7 +2,7 @@
 
 Turns camera photos or imported scans of magazine and book pages into a clean, searchable PDF.
 
-Status: first version. Tested on an emulator with generated pages; results with real pages on a phone are still open.
+Status: first version. Tested on an emulator with generated pages and with real magazine pages, on which not all colour checks are met. Checks on a phone are still open.
 
 ## Features
 - Take page photos with the phone's camera app, or add existing photos.
