@@ -3,6 +3,7 @@ package de.majuwa.android.pdfscan.ui
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.majuwa.android.pdfscan.draft.CaptureResult
 import de.majuwa.android.pdfscan.draft.DraftStore
@@ -23,6 +24,32 @@ import java.io.File
 import java.io.IOException
 
 private const val SCAN_FOLDER = "scan"
+
+/** The saved name of the photo that the camera app of this activity was asked to take. */
+private const val CAPTURE_KEY = "capture"
+
+/**
+ * What all activities of the process share. Each activity has its own ViewModel, and a second copy
+ * of the scan would overwrite the changes of the first.
+ */
+private class SharedScan(
+    application: Application,
+) {
+    val session = ScanSession(DraftStore(File(application.filesDir, SCAN_FOLDER)), ::isReadable)
+    val renderer = PageRenderer()
+    val exporter =
+        PdfExporter(application.cacheDir, { page, format ->
+            renderer.encode(session.photoFile(page.photo), page, format)
+        })
+
+    init {
+        // Once per process: later it could hit the file of a running export.
+        exporter.deleteLeftovers()
+    }
+}
+
+// Only used on the main thread.
+private var sharedScan: SharedScan? = null
 
 /** The two views of the page editor. */
 enum class EditorView { OUTLINE, RESULT }
@@ -65,13 +92,12 @@ data class ExportProgress(
 
 class ScanViewModel(
     application: Application,
+    private val saved: SavedStateHandle,
 ) : AndroidViewModel(application) {
-    private val renderer = PageRenderer()
-    private val session = ScanSession(DraftStore(File(application.filesDir, SCAN_FOLDER)), ::isReadable)
-    private val exporter =
-        PdfExporter(application.cacheDir, { page, format ->
-            renderer.encode(session.photoFile(page.photo), page, format)
-        })
+    private val shared = sharedScan ?: SharedScan(application).also { sharedScan = it }
+    private val session = shared.session
+    private val renderer = shared.renderer
+    private val exporter = shared.exporter
     private var exportJob: Job? = null
 
     private val mutableScreen = MutableStateFlow<Screen>(Screen.Pages)
@@ -87,7 +113,6 @@ class ScanViewModel(
     val export: StateFlow<ExportProgress?> = mutableExport.asStateFlow()
 
     init {
-        exporter.deleteLeftovers()
         viewModelScope.launch { session.load() }
     }
 
@@ -109,12 +134,24 @@ class ScanViewModel(
 
     /** Starts a capture unless one is still open; [launch] opens the camera app for the file. */
     suspend fun takePhoto(launch: (File) -> Unit) {
-        if (saving { session.capture(launch) } == false) report(Message.NoCamera)
+        val opened =
+            saving {
+                session.capture(this) {
+                    saved[CAPTURE_KEY] = it.name
+                    launch(it)
+                }
+            }
+        if (opened == false) report(Message.NoCamera)
+    }
+
+    override fun onCleared() {
+        session.abandonCapture(this)
     }
 
     fun captureFinished(success: Boolean) {
+        val photo = saved.remove<String>(CAPTURE_KEY)
         viewModelScope.launch {
-            when (val result = saving { session.captureFinished(success) }) {
+            when (val result = saving { session.captureFinished(success, photo) }) {
                 is CaptureResult.Added -> show(Screen.Editor(result.photo))
                 CaptureResult.Unreadable -> report(Message.PhotoUnreadable)
                 CaptureResult.Nothing, null -> Unit

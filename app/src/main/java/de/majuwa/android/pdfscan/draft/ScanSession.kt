@@ -14,6 +14,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -44,7 +45,8 @@ sealed interface CaptureResult {
 
 /**
  * The current scan and every change to it. A change is visible in [state] only after it was stored,
- * and photo files are deleted only after that. All calls wait for [load].
+ * and photo files are deleted only after that. All calls wait for [load]. One instance serves every
+ * activity of the process, so that no two copies of the scan overwrite each other.
  * Functions that store throw [IOException] when that fails; the scan then stays as it was.
  */
 class ScanSession(
@@ -58,23 +60,31 @@ class ScanSession(
     private val mutableState = MutableStateFlow<ScanState>(ScanState.Loading)
     private val loaded = CompletableDeferred<Unit>()
 
-    // Not stored: after the process was stopped, a new capture must be possible.
-    private val capturing = AtomicBoolean()
+    // Who waits for the camera. Not stored: after the process was stopped, a new capture must be possible.
+    private val capturing = AtomicReference<Any>()
+
+    // The pending photo of an owner that is gone can still come back, so it is not deleted.
+    private val abandoned = AtomicBoolean()
 
     val state: StateFlow<ScanState> = mutableState.asStateFlow()
 
     fun photoFile(name: String): File = store.photoFile(name)
 
+    /**
+     * Reads the stored scan. Only the first call does: a later one would delete a photo that is just
+     * being written.
+     */
     suspend fun load() {
         withContext(lane) {
+            if (loaded.isCompleted) return@withContext
             mutableState.value =
                 when (val result = store.load()) {
                     is LoadResult.Loaded -> ScanState.Ready(result.draft)
                     LoadResult.NoFile -> ScanState.Ready(Draft())
                     LoadResult.Unreadable -> ScanState.Unreadable
                 }
+            loaded.complete(Unit)
         }
-        loaded.complete(Unit)
     }
 
     /** The scan, or null when it cannot be read. */
@@ -103,32 +113,52 @@ class ScanSession(
 
     /**
      * Stores the name of the next camera photo and returns the file for it, or null when no page
-     * can be added or a capture of this process has not come back yet. Every capture gets a new
-     * name, and a capture that never came back is replaced.
+     * can be added or an [owner] still waits for the camera. Every capture gets a new name, and a
+     * capture that never came back is replaced.
      */
-    suspend fun prepareCapture(): File? {
-        if (!capturing.compareAndSet(false, true)) return null
+    suspend fun prepareCapture(owner: Any = this): File? {
+        if (!capturing.compareAndSet(null, owner)) return null
         var file: File? = null
         try {
             file =
                 onScan {
                     val name = "${newName()}.jpg"
                     commit(it.copy(pendingCapture = name))
-                    it.pendingCapture?.let(::remove)
+                    if (!abandoned.getAndSet(false)) it.pendingCapture?.let(::remove)
                     photoFile(name)
                 }
         } finally {
-            if (file == null) capturing.set(false)
+            if (file == null) capturing.compareAndSet(owner, null)
         }
         return file
     }
 
-    /** Ends the pending capture. [success] is what the camera app reported. */
-    suspend fun captureFinished(success: Boolean): CaptureResult {
-        capturing.set(false)
-        return onScan {
-            val name = it.pendingCapture ?: return@onScan CaptureResult.Nothing
-            val done = it.copy(pendingCapture = null)
+    /**
+     * [owner] is gone, so another capture may replace its open one. A result that still arrives, as
+     * in a recreated activity, adds its page all the same.
+     */
+    fun abandonCapture(owner: Any) {
+        if (capturing.compareAndSet(owner, null)) abandoned.set(true)
+    }
+
+    /**
+     * Ends a capture. [success] is what the camera app reported. [photo] is the name of the file that
+     * it was asked for, which may have been replaced since; null means the pending one.
+     */
+    suspend fun captureFinished(
+        success: Boolean,
+        photo: String? = null,
+    ): CaptureResult =
+        onScan {
+            val pending = it.pendingCapture
+            // The result of a replaced capture leaves the newer one open.
+            if (photo == null || pending == null || photo == pending) {
+                capturing.set(null)
+                abandoned.set(false)
+            }
+            val name = photo ?: pending
+            if (name == null || it.pages.any { page -> page.photo == name }) return@onScan CaptureResult.Nothing
+            val done = if (name == pending) it.copy(pendingCapture = null) else it
             val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
             if (usable) {
                 commit(done.add(Page(name)))
@@ -139,7 +169,6 @@ class ScanSession(
                 if (success) CaptureResult.Unreadable else CaptureResult.Nothing
             }
         } ?: CaptureResult.Nothing
-    }
 
     /**
      * Copies each source into the scan and appends it as a page, in the given order.
@@ -162,7 +191,8 @@ class ScanSession(
         val added =
             try {
                 val copied = copy(source, name) && isPhoto(photoFile(name))
-                if (copied) edit { it.add(Page(name)) }
+                // A new scan from another activity may have removed the file meanwhile.
+                if (copied) edit { if (photoFile(name).exists()) it.add(Page(name)) else it }
                 copied
             } catch (ignored: IOException) {
                 false
