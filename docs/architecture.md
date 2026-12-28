@@ -1,6 +1,6 @@
 # Architecture
 
-Status: built in OpenSpec change `capture-to-pdf`; real pages were rendered on an emulator, the colour checks D1 to D4 are not all met, and checks on a phone are still open. The reasons are in that change's `design.md`.
+Status: built in OpenSpec change `capture-to-pdf`, archived in `openspec/changes/archive/`; real pages were rendered on an emulator, the colour checks D1 to D4 are not all met, and checks on a phone were skipped when the change was archived. The reasons are in that change's `design.md`.
 
 ## Layout
 
@@ -64,7 +64,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Device tests
 
-Not run in CI. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
+CI runs them on an API 35 emulator, where the tests that need real pages are skipped. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
 
 ### Real pages
 

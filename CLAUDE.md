@@ -9,7 +9,7 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 - Update `README.md`, `CLAUDE.md` and `docs/` when behaviour or architecture changes.
 
 ## Device tests
-`./gradlew connectedDebugAndroidTest` with an API 35 emulator or a phone; CI does not run it. Run it after changes in
+`./gradlew connectedDebugAndroidTest` with an API 35 emulator or a phone; CI runs it on an emulator. Run it after changes in
 `render`. It uninstalls the app, and with it the current scan.
 
 ## Packages

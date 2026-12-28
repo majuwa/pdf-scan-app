@@ -8,6 +8,7 @@ activityCompose = "1.13.1"
 lifecycle = "2.11.1"
 spotless = "8.12.0"
 detekt = "1.23.8"
+kover = "0.9.11"
 serializationJson = "1.13.0"
 exifinterface = "1.4.2"
 androidxTestJunit = "1.3.0"
@@ -36,3 +37,4 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
