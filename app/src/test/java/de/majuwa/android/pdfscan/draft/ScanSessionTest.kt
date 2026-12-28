@@ -232,6 +232,69 @@ class ScanSessionTest {
     }
 
     @Test
+    fun `a second load keeps the scan, an open capture and a photo that is being written`() {
+        val session = loadedSession()
+        add(session, 1)
+        val pending = runBlocking { session.prepareCapture() } ?: error("no file")
+        val written = File(folder, "half-written")
+        written.writeText(PHOTO)
+
+        runBlocking { session.load() }
+
+        assertTrue(written.exists())
+        assertEquals(listOf("p1"), session.pages())
+        assertEquals(pending.name, runBlocking { session.draft() }?.pendingCapture)
+        assertNull(runBlocking { session.prepareCapture() })
+    }
+
+    @Test
+    fun `only the owner can give up its capture`() {
+        val session = loadedSession()
+        val owner = Any()
+        runBlocking { session.prepareCapture(owner) } ?: error("no file")
+
+        session.abandonCapture(Any())
+        assertNull(runBlocking { session.prepareCapture(Any()) })
+
+        session.abandonCapture(owner)
+        assertTrue(runBlocking { session.prepareCapture(Any()) } != null)
+    }
+
+    @Test
+    fun `a result after its owner was gone still adds the page`() {
+        val session = loadedSession()
+        val owner = Any()
+        val file = runBlocking { session.prepareCapture(owner) } ?: error("no file")
+        session.abandonCapture(owner)
+        file.writeText(PHOTO)
+
+        val result = runBlocking { session.captureFinished(true, file.name) }
+
+        assertEquals(CaptureResult.Added(file.name), result)
+        assertEquals(listOf(file.name), session.pages())
+        assertNull(runBlocking { session.draft() }?.pendingCapture)
+    }
+
+    @Test
+    fun `the late result of a replaced capture leaves the newer one open`() {
+        val session = loadedSession()
+        val owner = Any()
+        val old = runBlocking { session.prepareCapture(owner) } ?: error("no file")
+        old.writeText(PHOTO)
+        session.abandonCapture(owner)
+        val newer = runBlocking { session.prepareCapture(Any()) } ?: error("no file")
+
+        assertEquals(CaptureResult.Added(old.name), runBlocking { session.captureFinished(true, old.name) })
+
+        assertEquals(newer.name, runBlocking { session.draft() }?.pendingCapture)
+        assertNull(runBlocking { session.prepareCapture(Any()) })
+
+        newer.writeText(PHOTO)
+        runBlocking { session.captureFinished(true, newer.name) }
+        assertEquals(listOf(old.name, newer.name), session.pages())
+    }
+
+    @Test
     fun `nothing can be added to an unreadable scan until a new one starts`() {
         folder.mkdirs()
         File(folder, "draft.json").writeText("{broken")

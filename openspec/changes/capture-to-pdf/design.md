@@ -29,7 +29,7 @@ Capture uses `ActivityResultContracts.TakePicture` with a `FileProvider` URI tha
 - Cost: one round trip to the camera app per page.
 - The name of the pending photo is on disk before the camera opens. After process death the result can arrive before the draft is loaded, so the callback waits for the load and then matches it.
 - "Success" from the camera app is not trusted: the file counts as a page only if its header can be decoded. An empty or broken file is deleted and reported.
-- Only one capture can be open in a process, and each gets a new file name, so a double tap cannot overwrite a stored page. After process death a new capture replaces the pending one.
+- Only one capture can be open in a process, and each gets a new file name, so a double tap cannot overwrite a stored page. After process death, or when the `ViewModel` that opened the camera is cleared, a new capture replaces the pending one. Cleared does not mean that no result comes: with a recreated activity it still does. The activity therefore keeps the file name in its saved state, and a result adds the file it was asked for, also after it was replaced.
 - A missing camera app shows up as `ActivityNotFoundException` at launch. It is caught, the pending name is cleared, and a message is shown.
 
 ### 3. System photo picker, copy at once
@@ -128,8 +128,11 @@ Loading has three results:
 
 This uses `kotlinx-serialization-json` 1.13.0. The SDK's `org.json` is only a stub in JVM unit tests, and hand-written mapping would be untested or tested against another implementation. The OpenRouter change needs the library anyway. Room is not needed for one document.
 
+There can be more than one activity: another app and the launcher can each start one. All of them share one `ScanSession` per process, like the renderer's gate, because two copies of the scan overwrote each other. It loads once, so a second activity cannot delete a photo that is being written or reset a pending capture, and old export files are removed once, before any export.
+- Alternative: `launchMode` `singleTask` or `singleTop`. `singleTask` closes the camera or picker above the activity when the user returns through the launcher, and `singleTop` does not cover that case.
+
 ### 12. UI without extra libraries
-Two screens: page list and page editor. The editor has two views, outline and result. The current screen is state in one `ViewModel` (created with `by viewModels()`), with `BackHandler` for back. Reordering uses "earlier" and "later" buttons, which work with TalkBack; Compose has no ready-made drag-and-drop reordering. The enlarged view while dragging is `Modifier.magnifier`. Thumbnails come from the app's own renderer with a small `LruCache`, so no image library is needed.
+Two screens: page list and page editor. The editor has two views, outline and result. The current screen is state in one `ViewModel` per activity (created with `by viewModels()`), with `BackHandler` for back. Reordering uses "earlier" and "later" buttons, which work with TalkBack; Compose has no ready-made drag-and-drop reordering. The enlarged view while dragging is `Modifier.magnifier`. Thumbnails come from the app's own renderer with a small `LruCache`, so no image library is needed.
 
 ### 13. Export
 The PDF is written to a cache file first and then copied to the `CreateDocument` URI. Rendering errors and cancelling therefore rarely touch the target. If the copy fails or is cancelled, the target is deleted when the provider supports it. If the process dies during the copy, a partial file can stay at the target; the app cannot remove it, because it no longer holds the access. Cache files left by such an export are deleted at the next start. The screen stays on during the export. No WorkManager: the job takes seconds to a few minutes in the foreground.
