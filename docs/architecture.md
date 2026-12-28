@@ -89,7 +89,50 @@ eval "adb shell am instrument -w $TEST"
 adb pull $DIR/real-pages-results testdata/
 ```
 
-The results are one JPEG per page and `report.txt` with the correction model and the paper colour.
+The results are one JPEG per line, named after the line and the photo (`01-page1.jpg`), so that two pages of one photo stay apart, `all.pdf` with all pages, written by the app's exporter, and `report.txt` with the correction model, the paper colour and the render time of each page. Results of an earlier run are removed first. Check the PDF with `qpdf --check` and `pdfinfo`.
+
+### Time and memory
+
+`PerformanceTest` renders an A4 page at 300 dpi from a generated 12 megapixel photo and from a 50 megapixel photo stored with EXIF rotation, and checks size and content. It runs with the other device tests; to read the numbers, run it alone:
+
+```sh
+APP=de.majuwa.android.pdfscan
+./gradlew installDebug installDebugAndroidTest
+adb shell am instrument -w -e class $APP.render.PerformanceTest $APP.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The lines are in that output and in logcat under `PdfScanPerformance`.
+
+On an API 35 emulator with a software CPU both photos took 70 to 90 s per page with a peak of 220 MB, 85 to 90 MB above the start; the real pages took 40 to 70 s each. The times say nothing about a phone, and no phone has been measured yet.
+
+- Time is render plus JPEG encoding, without writing the PDF. The limit of 5 s holds for a phone; the test does not check it. It is a debug build, and the generated page has less detail than a photo.
+- Peak memory is the largest resident memory of the process while the page was rendered, native memory and so bitmaps included. "Above the start" is what the page added. The bitmap that the test uses to make the photo is freed before.
+- `noProcessExitForMemory` reports the earlier process exits for low memory and fails on one by the memory limiter (`MemoryLimiter` in the description). The compile SDK has no `REASON_MEMORY_LIMITER`. Uninstalling the app removes the exit history, so run the test again after the others, without uninstalling.
+
+## Findings on the first real pages
+
+Ten pages from nine photos of one magazine in one light, reduced to 3.7 megapixels, rendered on an API 35 emulator. Not yet checked: other paper and light, full resolution, a phone. Checks D1 to D4 are those of `docs/test-plan.md`, measured at five to seven hand-picked places of blank paper on six pages and in hand-picked rectangles of the printed photos.
+
+- D4 (pages without paper unchanged) holds on two of four such pages: the dark full-page photos get no correction. The two bright full-page photos are changed visibly.
+- On the page with a large dark photo above text the photo stays as it was.
+- D1 (channels at most 0.03 apart) holds at every measured place on one of the six pages; the largest difference on a page is 0.01 to 0.05.
+- D2 (paper 0.90 to 1.0) holds at every place on two of the six pages. The darkest misses are 0.62 to 0.82, partly next to the fold.
+- D3 (at most 2 percentage points more clipped pixels) fails on six pages: a full-page photo with sky and spray (+12), another photo page without blank paper (+8), two pages with sky in the upper half (+15 and +12), a text page with photos (+5), and a white page with tinted boxes (up to +42 in one bright photo).
+- A full-page photo with sky and spray and no blank paper gets the curved model with a paper value from 0.40 to 1.05, so that one corner is washed out.
+- The white page with tinted boxes falls back to one uniform correction, so that the light falloff stays (paper 0.76 to 1.0).
+
+No rule was found that keeps sky and spray apart from paper without harm elsewhere, so the algorithm is unchanged. In these photos the flat bright areas of printed photos and the paper overlap in brightness (paper 0.45 to 1.0), colour (red/green and blue/green within about 0.1 of each other) and flatness. Tried on these pages:
+
+| Change | Effect |
+|---|---|
+| Colour limit 0.06 instead of 0.12 | D3 on the pages with sky in the upper half hardly changes; one photo page without paper gets better (+12 to +7), another worse (+8 to +14) |
+| Flatness limit 0.025 instead of 0.04 | two photo pages are left nearly or fully alone, but a dark page without paper is brightened (+56) and paper gets less neutral |
+| No extra allowance for distance from the paper | no effect |
+| Only the region the paper starts from, no separate regions | the photo pages without paper are left alone, but paper on a text page is lost (difference between channels up to 0.18) |
+| Largest region as the start, no separate regions | a dark page without paper is brightened (+56) |
+| Fit that leans towards the brightest tiles | paper more neutral, but darker than 0.90 in more places, and the photo with spray gets worse |
+
+The user can switch the correction off for such a page. A better answer probably needs to know where the printed pictures are.
 
 ## Planned extension points
 
