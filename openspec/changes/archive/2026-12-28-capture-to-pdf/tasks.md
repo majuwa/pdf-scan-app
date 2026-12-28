@@ -23,15 +23,15 @@
 ## 4. PDF writer (`pdf`, no Android imports)
 
 - [x] 4.1 Add the streaming writer with one JPEG per page and a page size in mm. Verify: unit tests check every cross-reference offset, page count, page order, page size in points, unchanged JPEG bytes, and the same output with `Locale.GERMANY` as default.
-- [ ] 4.2 Check a generated three-page file with external tools. Verify: `pdfinfo` reports three pages with the right size and no warning, and Preview on macOS opens it. If `qpdf` is installed, `qpdf --check` reports no error.
+- [ ] 4.2 (Skipped at archive time by the owner\'s decision.) Check a generated three-page file with external tools. Verify: `pdfinfo` reports three pages with the right size and no warning, and Preview on macOS opens it. If `qpdf` is installed, `qpdf --check` reports no error.
 
 ## 5. Decoding and rendering (`render`)
 
 - [x] 5.1 Add the photo decoder with `BitmapRegionDecoder` (region, power-of-two reduction, sRGB, 24 megapixel limit), the orientation from `androidx.exifinterface`, and a header check with a clear error. The eight orientation mappings and the choice of the reduction are pure functions. Verify: unit tests for all eight mappings and for the reduction, including the memory limit; device tests with a generated JPEG in every orientation, a rotated HEIC made with `sips` from a generated image, and an empty and a broken file.
 - [x] 5.2 Add the page renderer: photo, settings and format to a corrected page at a requested size, and which correction was used. Works in bands, one page at a time, can be cancelled, waits at most 60 s for its turn, and releases bitmaps as described in design decision 10. Verify: device test with a generated, tilted, warm-tinted page checks proportions, neutral paper and the reported correction; a second one checks that preview and export size give the same model and field; unit test for the waiting limit.
 - [x] 5.3 Add JPEG encoding without metadata. Verify: device test finds no EXIF block in the output of a photo that has GPS data.
-- [ ] 5.4 Render about 10 real pages before any UI is built. Add a device test that reads photos and a text file with corners from the app's external files folder and writes the results there; it is skipped when the folder is empty. Needs photos from the owner in `testdata/`. Verify: results are viewed next to the originals; model choice, paper neutrality and changed thresholds are noted in `docs/architecture.md`.
-- [ ] 5.5 Measure render time and peak memory on a real phone with a 12 megapixel photo and a rotated 50 megapixel photo. Verify: numbers are noted in `docs/architecture.md`; below 5 s per A4 page; no out-of-memory error; `getHistoricalProcessExitReasons` shows no `REASON_MEMORY_LIMITER` and no `REASON_OTHER` with "MemoryLimiter" in its description.
+- [ ] 5.4 (Skipped at archive time by the owner\'s decision.) Render about 10 real pages before any UI is built. Add a device test that reads photos and a text file with corners from the app's external files folder and writes the results there; it is skipped when the folder is empty. Needs photos from the owner in `testdata/`. Verify: results are viewed next to the originals; model choice, paper neutrality and changed thresholds are noted in `docs/architecture.md`.
+- [ ] 5.5 (Skipped at archive time by the owner\'s decision.) Measure render time and peak memory on a real phone with a 12 megapixel photo and a rotated 50 megapixel photo. Verify: numbers are noted in `docs/architecture.md`; below 5 s per A4 page; no out-of-memory error; `getHistoricalProcessExitReasons` shows no `REASON_MEMORY_LIMITER` and no `REASON_OTHER` with "MemoryLimiter" in its description.
 
 ## 6. Draft (`draft`)
 
@@ -51,7 +51,7 @@
 ## 8. Export and final check
 
 - [x] 8.1 Add the export: suggested name with date, cache file, copy to the target, progress, cancel, error message, removal of unfinished files, removal of old cache files at start. Verify: unit tests with a fake target for success, cancel, write error and old cache files; a device test reopens the file with `PdfRenderer` and checks page count and size.
-- [ ] 8.2 Test on the owner's phone in flight mode with at least 10 real pages: magazine, book, warm light, a full-page photo. Verify: results and changed thresholds are noted in `docs/architecture.md`; paper looks neutral and even, and proportions match the printed pages.
+- [ ] 8.2 (Skipped at archive time by the owner\'s decision.) Test on the owner's phone in flight mode with at least 10 real pages: magazine, book, warm light, a full-page photo. Verify: results and changed thresholds are noted in `docs/architecture.md`; paper looks neutral and even, and proportions match the printed pages.
 - [x] 8.3 Update `README.md` (features, limits), `CLAUDE.md` (packages, device tests) and `docs/architecture.md`. Verify: the described commands run as written, and the gate, `assembleRelease` and `connectedDebugAndroidTest` pass.
 
 ## 9. Follow-up from the first real pages (`docs/test-plan.md`)
