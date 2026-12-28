@@ -4,6 +4,9 @@ import android.content.ActivityNotFoundException
 import de.majuwa.android.pdfscan.draft.DraftStore
 import de.majuwa.android.pdfscan.draft.ScanSession
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.Executors
 
 class CaptureTest {
     @get:Rule
@@ -39,6 +43,27 @@ class CaptureTest {
         assertNull(runBlocking { session.draft() }?.pendingCapture)
         assertFalse(checkNotNull(asked).exists())
         assertTrue(runBlocking { session.prepareCapture() } != null)
+    }
+
+    @Test
+    fun `without a camera app a cancelled caller does not keep the button blocked`() {
+        // A lane of its own, so that the cancelled caller cannot continue on it.
+        val lane = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        lane.use {
+            val session = ScanSession(DraftStore(temporary.root), { true }, lane)
+            val owner = Any()
+            runBlocking {
+                session.load()
+                launch {
+                    session.capture(owner) {
+                        cancel()
+                        throw ActivityNotFoundException()
+                    }
+                }.join()
+
+                assertTrue(session.prepareCapture(owner) != null)
+            }
+        }
     }
 
     @Test

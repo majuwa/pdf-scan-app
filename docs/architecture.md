@@ -50,7 +50,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - Two screens, page list and page editor (outline and result). The current screen is state in `ScanViewModel`.
 - A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
 - A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession`, which loads the scan once, and one exporter, which clears old cache files once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
-- One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name. When the `ViewModel` that opened the camera is cleared, the capture can be replaced; its result, if it still arrives, adds its page. The activity keeps the file name in its saved state for that.
+- One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name. When the `ViewModel` that opened the camera is cleared, the capture can be replaced; its result, if it still arrives, adds its page. The activity keeps the file name in its saved state for that. A capture that was pending at the start of the process counts the same way. Known limit: while another activity waits for the camera, "Take photo" does nothing and shows no message.
 - The activity result callbacks are registered with the activity, so that results arrive after the app was stopped. `ScanSession` makes them wait for the stored scan.
 - The photo folder `files/scan` is shared with the camera app through a `FileProvider`, one file at a time.
 - The outline view shows the photo turned by the page's quarter turns. The stored outline always refers to the upright photo.
@@ -104,7 +104,7 @@ adb shell am instrument -w -e class $APP.render.PerformanceTest $APP.test/androi
 
 The lines are in that output and in logcat under `PdfScanPerformance`.
 
-On an API 35 emulator with a software CPU both photos took 70 to 90 s per page with a peak of 220 MB, 85 to 90 MB above the start; the real pages took 40 to 70 s each. The times say nothing about a phone, and no phone has been measured yet.
+On an API 35 emulator with a software CPU both photos took 70 to 90 s per page in one run and 87 to 107 s in another, with a peak of 220 MB, 85 to 90 MB above the start; the real pages took 40 to 70 s each. The times say nothing about a phone, and no phone has been measured yet.
 
 - Time is render plus JPEG encoding, without writing the PDF. The limit of 5 s holds for a phone; the test does not check it. It is a debug build, and the generated page has less detail than a photo.
 - Peak memory is the largest resident memory of the process while the page was rendered, native memory and so bitmaps included. "Above the start" is what the page added. The bitmap that the test uses to make the photo is freed before.
@@ -151,7 +151,7 @@ Checks E1 to E3 of `docs/test-plan.md`, API 35 emulator with a software CPU, thr
 
 Not covered: the camera app, German texts, dark mode and TalkBack.
 
-Two activities, after the scan session was shared (same emulator): a page deleted in the second, a page moved in the first and a photo imported in the second all showed in the other activity, and after a restart the scan listed exactly the photos on disk. Some thumbnails showed "No preview" while the renderer was slow, also after the restart with one activity. The likely cause is the 60 s limit for waiting on the renderer; this was not confirmed.
+Two activities, after the scan session was shared (same emulator): a page deleted in the second, a page moved in the first and a photo imported in the second all showed in the other activity, and after a restart the scan listed exactly the photos on disk. Some thumbnails showed "No preview" while the renderer was slow, also after the restart with one activity. The likely cause is the 60 s limit for waiting on the renderer; this was not confirmed. Later fixes to the handling of captures and imports were tested on the JVM only.
 
 ## Planned extension points
 

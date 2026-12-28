@@ -31,6 +31,10 @@ private data class Header(
     val version: Int,
 )
 
+/** Whether [name] is a file name that cannot lead out of its folder. */
+internal fun isPlainName(name: String): Boolean =
+    name.isNotEmpty() && name != "." && name != ".." && name == File(name).name
+
 /**
  * Keeps the draft and its photos in [folder]. Saving is possible only after [load] could read the
  * stored scan, or after [newScan], so that an unreadable scan is never overwritten.
@@ -108,9 +112,6 @@ class DraftStore(
         val names = draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture)
         return names.all(::isPlainName) && draft.pages.all { it.outline.isValid() }
     }
-
-    private fun isPlainName(name: String): Boolean =
-        name.isNotEmpty() && name != "." && name != ".." && name == File(name).name
 
     private fun write(draft: Draft) {
         Files.createDirectories(folder.toPath())

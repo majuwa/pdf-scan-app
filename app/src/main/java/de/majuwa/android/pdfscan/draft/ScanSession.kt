@@ -60,8 +60,14 @@ class ScanSession(
     private val mutableState = MutableStateFlow<ScanState>(ScanState.Loading)
     private val loaded = CompletableDeferred<Unit>()
 
-    // Who waits for the camera. Not stored: after the process was stopped, a new capture must be possible.
-    private val capturing = AtomicReference<Any>()
+    /** Who waits for the camera, and for which file. */
+    private class OpenCapture(
+        val owner: Any,
+        val file: String,
+    )
+
+    // Not stored: after the process was stopped, a new capture must be possible.
+    private val capturing = AtomicReference<OpenCapture?>()
 
     // The pending photo of an owner that is gone can still come back, so it is not deleted.
     private val abandoned = AtomicBoolean()
@@ -83,6 +89,8 @@ class ScanSession(
                     LoadResult.NoFile -> ScanState.Ready(Draft())
                     LoadResult.Unreadable -> ScanState.Unreadable
                 }
+            // Its owner was in an earlier process, but its result can still arrive.
+            abandoned.set(current()?.pendingCapture != null)
             loaded.complete(Unit)
         }
     }
@@ -117,18 +125,19 @@ class ScanSession(
      * capture that never came back is replaced.
      */
     suspend fun prepareCapture(owner: Any = this): File? {
-        if (!capturing.compareAndSet(null, owner)) return null
+        val name = "${newName()}.jpg"
+        val capture = OpenCapture(owner, name)
+        if (!capturing.compareAndSet(null, capture)) return null
         var file: File? = null
         try {
             file =
                 onScan {
-                    val name = "${newName()}.jpg"
                     commit(it.copy(pendingCapture = name))
                     if (!abandoned.getAndSet(false)) it.pendingCapture?.let(::remove)
                     photoFile(name)
                 }
         } finally {
-            if (file == null) capturing.compareAndSet(owner, null)
+            if (file == null) capturing.compareAndSet(capture, null)
         }
         return file
     }
@@ -138,7 +147,13 @@ class ScanSession(
      * in a recreated activity, adds its page all the same.
      */
     fun abandonCapture(owner: Any) {
-        if (capturing.compareAndSet(owner, null)) abandoned.set(true)
+        val open = capturing.get()
+        if (open?.owner === owner && capturing.compareAndSet(open, null)) abandoned.set(true)
+    }
+
+    /** Frees the lock of the capture of the file [name], and of no other. Null stands for any. */
+    fun releaseCapture(name: String?) {
+        capturing.updateAndGet { open -> open?.takeUnless { name == null || it.file == name } }
     }
 
     /**
@@ -151,13 +166,11 @@ class ScanSession(
     ): CaptureResult =
         onScan {
             val pending = it.pendingCapture
-            // The result of a replaced capture leaves the newer one open.
-            if (photo == null || pending == null || photo == pending) {
-                capturing.set(null)
-                abandoned.set(false)
-            }
             val name = photo ?: pending
-            if (name == null || it.pages.any { page -> page.photo == name }) return@onScan CaptureResult.Nothing
+            // The result of a replaced capture leaves the newer one open.
+            releaseCapture(name)
+            // The name comes from saved state, and a result can be delivered twice.
+            if (name == null || !isPlainName(name) || isPage(name)) return@onScan CaptureResult.Nothing
             val done = if (name == pending) it.copy(pendingCapture = null) else it
             val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
             if (usable) {
@@ -188,20 +201,20 @@ class ScanSession(
 
     private suspend fun importOne(source: () -> InputStream?): Boolean {
         val name = newName()
-        val added =
-            try {
-                val copied = copy(source, name) && isPhoto(photoFile(name))
+        try {
+            if (copy(source, name) && isPhoto(photoFile(name))) {
                 // A new scan from another activity may have removed the file meanwhile.
-                if (copied) edit { if (photoFile(name).exists()) it.add(Page(name)) else it }
-                copied
-            } catch (ignored: IOException) {
-                false
-            } catch (ignored: SecurityException) {
-                // The temporary read access of the picker is gone.
-                false
+                edit { if (photoFile(name).exists()) it.add(Page(name)) else it }
             }
-        if (!added) remove(name)
-        return added
+        } catch (ignored: IOException) {
+            // Counted as not added.
+        } catch (ignored: SecurityException) {
+            // The temporary read access of the picker is gone.
+        } finally {
+            // Also when cancelled. The page may be stored by then.
+            if (!isPage(name)) remove(name)
+        }
+        return isPage(name)
     }
 
     private fun copy(
@@ -219,6 +232,8 @@ class ScanSession(
     }
 
     private fun current(): Draft? = (mutableState.value as? ScanState.Ready)?.draft
+
+    private fun isPage(name: String): Boolean = current()?.pages.orEmpty().any { it.photo == name }
 
     private fun commit(draft: Draft) {
         store.save(draft)
