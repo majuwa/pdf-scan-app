@@ -29,7 +29,7 @@ Capture uses `ActivityResultContracts.TakePicture` with a `FileProvider` URI tha
 - Cost: one round trip to the camera app per page.
 - The name of the pending photo is on disk before the camera opens. After process death the result can arrive before the draft is loaded, so the callback waits for the load and then matches it.
 - "Success" from the camera app is not trusted: the file counts as a page only if its header can be decoded. An empty or broken file is deleted and reported.
-- Only one capture can be open in a process, and each gets a new file name, so a double tap cannot overwrite a stored page. After process death, or when the `ViewModel` that opened the camera is cleared, a new capture replaces the pending one. Cleared does not mean that no result comes: with a recreated activity it still does. The activity therefore keeps the file name in its saved state, and a result adds the file it was asked for, also after it was replaced.
+- Only one capture can be open in a process, and each gets a new file name, so a double tap cannot overwrite a stored page. After process death, or when the `ViewModel` that opened the camera is cleared, a new capture replaces the pending one. Cleared does not mean that no result comes: with a recreated activity it still does. The activity therefore keeps the file name in its saved state, and a result adds the file it was asked for, also after it was replaced, as long as the process that replaced it lives; after another process death the replaced file is gone.
 - A missing camera app shows up as `ActivityNotFoundException` at launch. It is caught, the pending name is cleared, and a message is shown.
 
 ### 3. System photo picker, copy at once

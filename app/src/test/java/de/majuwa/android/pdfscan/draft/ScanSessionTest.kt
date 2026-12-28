@@ -1,6 +1,11 @@
 package de.majuwa.android.pdfscan.draft
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -16,6 +21,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import kotlin.coroutines.CoroutineContext
 
 private const val PHOTO = "photo"
 
@@ -27,13 +33,15 @@ class ScanSessionTest {
     private var names = 0
 
     /** A photo in these tests is a file that starts with "photo". */
-    private fun session() =
-        ScanSession(
-            store = DraftStore(folder),
-            isPhoto = { it.readText().startsWith(PHOTO) },
-            lane = Dispatchers.Unconfined,
-            newName = { "p${++names}" },
-        )
+    private fun session(
+        lane: CoroutineDispatcher = Dispatchers.Unconfined,
+        isPhoto: (File) -> Boolean = { it.readText().startsWith(PHOTO) },
+    ) = ScanSession(
+        store = DraftStore(folder),
+        isPhoto = isPhoto,
+        lane = lane,
+        newName = { "p${++names}" },
+    )
 
     private fun loadedSession() = session().also { runBlocking { it.load() } }
 
@@ -157,8 +165,10 @@ class ScanSessionTest {
         val file = runBlocking { loadedSession().prepareCapture() } ?: error("no file")
 
         assertTrue(file.name != lost.name)
-        assertFalse(lost.exists())
+        assertTrue(lost.exists())
         assertEquals(file.name, runBlocking { loadedSession().draft() }?.pendingCapture)
+        // Removed by the load of the line above.
+        assertFalse(lost.exists())
     }
 
     @Test
@@ -292,6 +302,123 @@ class ScanSessionTest {
         newer.writeText(PHOTO)
         runBlocking { session.captureFinished(true, newer.name) }
         assertEquals(listOf(old.name, newer.name), session.pages())
+    }
+
+    @Test
+    fun `a result of the last process adds its photo after its capture was replaced`() {
+        val old = runBlocking { loadedSession().prepareCapture() } ?: error("no file")
+        old.writeText(PHOTO)
+        val restarted = loadedSession()
+        runBlocking { restarted.prepareCapture() } ?: error("no file")
+
+        val result = runBlocking { restarted.captureFinished(true, old.name) }
+
+        assertEquals(CaptureResult.Added(old.name), result)
+    }
+
+    @Test
+    fun `a cancelled import leaves no file`() {
+        val session = loadedSession()
+
+        runBlocking {
+            lateinit var import: Job
+            import =
+                launch(start = CoroutineStart.LAZY) {
+                    session.import(
+                        listOf({
+                            import.cancel()
+                            PHOTO.byteInputStream()
+                        }),
+                    )
+                }
+            import.join()
+        }
+
+        assertEquals(emptyList<String>(), session.pages())
+        assertEquals(emptyList<String>(), photos())
+    }
+
+    @Test
+    fun `a late result does not free the lock of a capture that is being prepared`() {
+        val queue = ArrayDeque<Runnable>()
+        val lane =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    queue.add(block)
+                }
+            }
+
+        fun drain() {
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+        }
+        val session = session(lane)
+
+        runBlocking {
+            val scope = CoroutineScope(Dispatchers.Unconfined)
+            scope.launch { session.load() }
+            drain()
+            val owner = Any()
+            val first = scope.async { session.prepareCapture(owner) }
+            drain()
+            val old = first.await() ?: error("no file")
+            old.writeText(PHOTO)
+            session.abandonCapture(owner)
+
+            // The result is queued first, when the lock already belongs to the next capture.
+            val result = scope.async { session.captureFinished(true, old.name) }
+            val next = scope.async { session.prepareCapture(Any()) }
+            drain()
+            result.await()
+            next.await() ?: error("no file")
+            val third = scope.async { session.prepareCapture(Any()) }
+            drain()
+
+            assertNull(third.await())
+        }
+    }
+
+    @Test
+    fun `a result with a path instead of a name is ignored`() {
+        val session = loadedSession()
+        val outside = temporary.newFile("outside")
+
+        runBlocking { session.captureFinished(false, "../outside") }
+
+        assertTrue(outside.exists())
+    }
+
+    @Test
+    fun `a result that is delivered twice changes nothing the second time`() {
+        val session = loadedSession()
+        val file = runBlocking { session.prepareCapture() } ?: error("no file")
+        file.writeText(PHOTO)
+        runBlocking { session.captureFinished(true, file.name) }
+
+        for (success in listOf(true, false)) {
+            assertEquals(CaptureResult.Nothing, runBlocking { session.captureFinished(success, file.name) })
+        }
+
+        assertEquals(listOf(file.name), session.pages())
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun `an import whose photo a new scan removed is not added`() {
+        lateinit var session: ScanSession
+        session =
+            session(isPhoto = {
+                runBlocking { session.newScan() }
+                true
+            })
+        runBlocking { session.load() }
+
+        val failed = add(session, 1)
+
+        assertEquals(1, failed)
+        assertEquals(emptyList<String>(), session.pages())
     }
 
     @Test

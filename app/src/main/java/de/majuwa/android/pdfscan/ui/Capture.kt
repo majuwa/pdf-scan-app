@@ -17,6 +17,8 @@ suspend fun ScanSession.capture(
         launch(file)
         true
     } catch (ignored: ActivityNotFoundException) {
+        // Before anything that suspends: a cancelled caller must not keep the lock.
+        releaseCapture(file.name)
         captureFinished(false, file.name)
         false
     }
