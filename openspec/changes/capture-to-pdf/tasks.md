@@ -53,3 +53,11 @@
 - [x] 8.1 Add the export: suggested name with date, cache file, copy to the target, progress, cancel, error message, removal of unfinished files, removal of old cache files at start. Verify: unit tests with a fake target for success, cancel, write error and old cache files; a device test reopens the file with `PdfRenderer` and checks page count and size.
 - [ ] 8.2 Test on the owner's phone in flight mode with at least 10 real pages: magazine, book, warm light, a full-page photo. Verify: results and changed thresholds are noted in `docs/architecture.md`; paper looks neutral and even, and proportions match the printed pages.
 - [x] 8.3 Update `README.md` (features, limits), `CLAUDE.md` (packages, device tests) and `docs/architecture.md`. Verify: the described commands run as written, and the gate, `assembleRelease` and `connectedDebugAndroidTest` pass.
+
+## 9. Follow-up from the first real pages (`docs/test-plan.md`)
+
+- [ ] 9.1 Add a JVM test that runs `qpdf --check` and `pdfinfo` on a generated three-page file and is skipped when a tool is missing (check B1). Verify: runs and passes where the tools are installed; each tool call has a timeout.
+- [ ] 9.2 Let `RealPagesTest` write one result per line, also for two pages of one photo, plus render time and one PDF of all pages. Verify: ten lines from nine photos give ten images and a ten-page PDF that passes B2.
+- [ ] 9.3 Add a device test with a 12 megapixel photo and a rotated 50 megapixel photo that reports time and peak memory (check C2). Verify: passes on the emulator; the owner runs the same test on the phone for task 5.5.
+- [ ] 9.4 Stop bright areas of printed photos (sky, spray) from being taken for paper on the real pages, if a rule can be found that is not tuned to single pages; otherwise note the limit. Verify: unit tests with generated pages for each changed rule; D1 to D4 on the real pages; no page gets worse; `design.md` decision 7 and `docs/architecture.md` match the code.
+- [ ] 9.5 Walk through the app on the emulator (checks E1 to E3). Verify: results are noted in `docs/architecture.md`.
