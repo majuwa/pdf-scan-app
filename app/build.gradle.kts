@@ -4,6 +4,18 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.spotless)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.kover)
+}
+
+kover {
+    reports {
+        verify {
+            rule {
+                // A floor just under today's line coverage, so it cannot drop unnoticed. Raise it as tests are added.
+                minBound(50)
+            }
+        }
+    }
 }
 
 android {

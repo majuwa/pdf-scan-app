@@ -9,15 +9,132 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: Build, Test and Code Quality
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
-      - run: ./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleDebug --no-daemon --console=plain
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # With these the unit tests check the generated PDF instead of skipping that check.
+      - name: Install PDF tools
+        run: sudo apt-get update && sudo apt-get install -y qpdf poppler-utils
+
+      - name: Check formatting (Spotless)
+        run: ./gradlew spotlessCheck
+
+      - name: Static analysis (detekt)
+        run: ./gradlew detekt
+
+      - name: Android Lint
+        run: ./gradlew lintDebug
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug
+
+      # Not published. This only catches R8 / minification build failures.
+      - name: Build minified release variant
+        run: ./gradlew assembleRelease
+
+      - name: Run unit tests with coverage
+        run: ./gradlew testDebugUnitTest koverXmlReportDebug koverHtmlReportDebug
+
+      - name: Verify minimum coverage
+        run: ./gradlew koverVerifyDebug
+
+      - name: Report coverage summary
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          for counter in ET.parse('app/build/reports/kover/reportDebug.xml').getroot().findall('counter'):
+              if counter.get('type') == 'LINE':
+                  missed, covered = int(counter.get('missed')), int(counter.get('covered'))
+                  print(f'### Coverage: {covered * 100 // (missed + covered)}% ({covered}/{missed + covered} lines)')
+          EOF
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: app/build/reports/kover/htmlDebug/
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: app/build/reports/tests/testDebugUnitTest/
+
+  instrumented-tests:
+    name: Device Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      # The emulator needs more disk space than the runner has free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Compile before the emulator starts so the two don't compete for the runner.
+      - name: Build app and test APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest
+
+      # API 35 is the app's minSdk.
+      - name: Run instrumented tests on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          # The rendering tests work with photos of up to 50 megapixels.
+          heap-size: 512M
+          disable-animations: true
+          script: ./gradlew connectedDebugAndroidTest
+
+      - name: Upload instrumented test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: instrumented-test-results
+          path: app/build/reports/androidTests/connected/
