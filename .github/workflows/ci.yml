@@ -136,6 +136,25 @@ jobs:
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest
 
+      # Gradle does not print how many tests ran, and a run without tests would be green.
+      - name: Report device test counts
+        if: always()
+        run: |
+          python3 - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, sys
+          import xml.etree.ElementTree as ET
+          tests = skipped = failed = 0
+          for path in glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml', recursive=True):
+              for suite in ET.parse(path).getroot().iter('testsuite'):
+                  tests += int(suite.get('tests', 0))
+                  skipped += int(suite.get('skipped', 0))
+                  failed += int(suite.get('failures', 0)) + int(suite.get('errors', 0))
+                  for case in suite.iter('testcase'):
+                      print(f"{case.get('time')}s {case.get('classname')}.{case.get('name')}")
+          print(f'### Device tests: {tests} run, {skipped} skipped, {failed} failed')
+          sys.exit(0 if tests > skipped else 1)
+          EOF
+
       - name: Upload instrumented test results
         if: always()
         uses: actions/upload-artifact@v7
