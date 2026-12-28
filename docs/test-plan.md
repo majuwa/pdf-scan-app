@@ -1,6 +1,6 @@
 # Test plan
 
-How the app is tested before `capture-to-pdf` is finished. It covers the open tasks 4.2, 5.4, 5.5 and 8.2. Real photos and their results never go into the repository; findings are written down without the content of the pages.
+How the app is tested. It was written for the change `capture-to-pdf` and covers its tasks 4.2, 5.4, 5.5 and 8.2, which were skipped when the change was archived. Real photos and their results never go into the repository; findings are written down without the content of the pages.
 
 ## Levels
 

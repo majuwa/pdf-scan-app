@@ -4,7 +4,7 @@ Each entry becomes its own OpenSpec change. The order can change after the spike
 
 ## Changes
 
-1. **`capture-to-pdf`** (planned): photos, manual outline, page format, colour correction, PDF. Offline.
+1. **`capture-to-pdf`** (built and archived; checks on a phone skipped): photos, manual outline, page format, colour correction, PDF. Offline.
 2. **Page edges and curved pages**: suggest the outline, trace curved edges, flatten with a Coons patch, handles for manual correction, split double pages. First likely use of OpenCV. Needs spikes A and B.
 3. **PDF import**: take the embedded images at native resolution, render the page only as a fallback.
 4. **Searchable PDF**: on-device OCR behind an interface, invisible text layer. Needs spike C.
@@ -34,4 +34,3 @@ A test set of 20-30 real pages comes first. About 10 of them are already needed 
 - **Privacy setting for LLM calls**: is zero data retention required? According to `research.md`, Opus then drops out as the last step of the escalation.
 - **Key entry**: paste a key, or sign in through OpenRouter (PKCE).
 - **Format per page**: today one format applies to the whole scan. A per-page choice needs only an optional field in the draft and UI.
-- **Device tests in CI**: an emulator job costs time; until then they run by hand.
