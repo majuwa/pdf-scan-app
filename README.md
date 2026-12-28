@@ -32,7 +32,7 @@ Requires the Android SDK (platform 37.1). Set `sdk.dir` in `local.properties`.
 ## Checks
 ```sh
 ./gradlew spotlessCheck detekt lintDebug testDebugUnitTest
-./gradlew connectedDebugAndroidTest   # needs an API 35 emulator or a phone
+./gradlew connectedDebugAndroidTest   # needs an emulator (API 35 or later) or a phone
 ```
 
 The unit tests also check a generated PDF with `qpdf` and `pdfinfo` (poppler), and skip these checks where the tools are not installed. CI installs them.
