@@ -41,7 +41,7 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 | C2 | 12 megapixel photo and rotated 50 megapixel photo | right content and size, no out-of-memory error; time and peak memory are reported |
 | D1 | blank paper in the result, measured in at least three places of the page | channels at most 0.03 apart |
 | D2 | brightness of blank paper outside glare and the fold | 0.90 to 1.0 |
-| D3 | printed photos | at most 2% more clipped pixels than the uncorrected rendering |
+| D3 | printed photos | at most 2 percentage points more clipped pixels than the uncorrected rendering |
 | D4 | pages without paper | model `NONE`, or not visibly changed |
 | D5 | two pages from one photo | two separate results |
 | E1 | import several photos, set an outline, turn, preview, switch correction off | preview follows each change |

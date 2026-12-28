@@ -38,14 +38,15 @@ class RealPagesTest {
         val input = File(files, "real-pages").apply { mkdirs() }
         assumeTrue("No photos in ${input.path}", !input.list().isNullOrEmpty())
         val results = File(files, "real-pages-results").apply { mkdirs() }
-        // Results of an earlier run must not pass as results of this one.
-        results.listFiles().orEmpty().forEach { it.delete() }
+        // Read before anything is deleted, so that a mistake in `pages.txt` loses no results.
         val entries =
             File(input, "pages.txt")
                 .readLines()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() && !it.startsWith("#") }
                 .map { entry(input, it) }
+        // Results of an earlier run must not pass as results of this one.
+        results.listFiles().orEmpty().forEach { check(it.delete()) { "Cannot delete ${it.path}" } }
 
         val renderer = PageRenderer()
         val report = mutableListOf<String>()
@@ -59,9 +60,12 @@ class RealPagesTest {
                     .first
             })
         val target = FileTarget(File(results, "all.pdf"))
-        runBlocking { exporter.export(Draft(pages = entries.map { it.page }), target) { _, _ -> } }
-
-        File(results, "report.txt").writeText(report.joinToString("\n", postfix = "\n"))
+        try {
+            runBlocking { exporter.export(Draft(pages = entries.map { it.page }), target) { _, _ -> } }
+        } finally {
+            // Also when a page fails, for the pages before it.
+            File(results, "report.txt").writeText(report.joinToString("\n", postfix = "\n"))
+        }
     }
 
     /** Writes the image of [entry] as [name] and returns it for the PDF with its line of the report. */

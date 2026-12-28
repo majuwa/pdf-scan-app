@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.core.graphics.createBitmap
@@ -19,11 +20,14 @@ import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import kotlin.time.measureTimedValue
 
 private const val TAG = "PdfScanPerformance"
@@ -42,6 +46,8 @@ private val PAPER = Color.rgb(217, 189, 153)
  */
 @RunWith(AndroidJUnit4::class)
 class PerformanceTest {
+    private val photos = mutableListOf<File>()
+
     @Test
     fun twelveMegapixelPhoto() {
         val file = writePage("12mp.jpg", 3000, 4000, ExifInterface.ORIENTATION_NORMAL)
@@ -60,21 +66,27 @@ class PerformanceTest {
     @Test
     fun noProcessExitForMemory() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // Exits of an earlier build say nothing about this one.
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
         val exits =
-            context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 0)
-        val memory =
-            exits.filter {
-                it.reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
-                    it.description.orEmpty().contains("MemoryLimiter")
-            }
-        report("${exits.size} earlier process exits, for memory: ${memory.size}")
-        memory.forEach { report(it.toString()) }
+            context
+                .getSystemService(ActivityManager::class.java)
+                .getHistoricalProcessExitReasons(null, 0, 0)
+                .filter { it.timestamp >= installed }
+        val lowMemory = exits.filter { it.reason == ApplicationExitInfo.REASON_LOW_MEMORY }
+        report("${exits.size} process exits since the install, for low memory: ${lowMemory.size}")
+        lowMemory.forEach { report(it.toString()) }
 
         // Low memory of the whole device is only reported; the limiter is aimed at the app.
-        assertTrue(
-            memory.toString(),
-            memory.none { it.description.orEmpty().contains("MemoryLimiter") },
-        )
+        assumeTrue("No memory limiter before Android 17", Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN)
+        assumeTrue("No process exit since the install", exits.isNotEmpty())
+        val limited = exits.filter { it.description.orEmpty().contains("MemoryLimiter") }
+        assertTrue(limited.toString(), limited.isEmpty())
+    }
+
+    @After
+    fun deletePhotos() {
+        photos.forEach { it.delete() }
     }
 
     /**
@@ -96,7 +108,7 @@ class PerformanceTest {
             canvas.rotate(-90f)
         }
         draw(canvas, width.toFloat(), height.toFloat())
-        val file = TestPhotos.file(name)
+        val file = TestPhotos.file(name).also { photos += it }
         file.outputStream().use { assertTrue(stored.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
         stored.recycle()
         ExifInterface(file).apply {
@@ -144,11 +156,10 @@ class PerformanceTest {
             }
         assertEquals(CorrectionModel.CURVED, encoded.paper?.model)
         val (jpeg, encodeTime) = measureTimedValue { runBlocking { encoded.encode() } }
-        val peak = memory.peakKb()
+        val used = memory.describe()
         report(
             "$name: ${(time + encodeTime).inWholeMilliseconds} ms " +
-                "(render ${time.inWholeMilliseconds}, JPEG ${encodeTime.inWholeMilliseconds}), " +
-                "peak memory ${peak / 1024} MB, ${(peak - memory.startKb) / 1024} MB above the start",
+                "(render ${time.inWholeMilliseconds}, JPEG ${encodeTime.inWholeMilliseconds}), $used",
         )
 
         // A4 at 300 dpi.
@@ -202,16 +213,27 @@ class PerformanceTest {
  * pixels of bitmaps. The kernel keeps the value, so that short peaks are not missed.
  */
 private class PeakMemory {
-    val startKb: Long
+    /** The size at the start, or null when the kernel does not let the process reset its peak. */
+    private val startKb: Long?
 
     init {
         Runtime.getRuntime().gc()
-        // Resets the peak to the present size.
-        File("/proc/self/clear_refs").writeText("5")
-        startKb = read("VmRSS")
+        startKb =
+            try {
+                // Resets the peak to the present size.
+                File("/proc/self/clear_refs").writeText("5")
+                read("VmRSS")
+            } catch (e: IOException) {
+                Log.w(TAG, "The peak memory cannot be reset", e)
+                null
+            }
     }
 
-    fun peakKb(): Long = read("VmHWM")
+    fun describe(): String {
+        val start = startKb ?: return "peak memory unknown"
+        val peak = read("VmHWM")
+        return "peak memory ${peak / 1024} MB, ${(peak - start) / 1024} MB above the start"
+    }
 
     private fun read(key: String): Long =
         File("/proc/self/status")

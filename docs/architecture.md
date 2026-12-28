@@ -1,6 +1,6 @@
 # Architecture
 
-Status: built in OpenSpec change `capture-to-pdf`; checks with real pages and on a real phone are still open. The reasons are in that change's `design.md`.
+Status: built in OpenSpec change `capture-to-pdf`; real pages were rendered on an emulator, the colour checks D1 to D4 are not all met, and checks on a phone are still open. The reasons are in that change's `design.md`.
 
 ## Layout
 
@@ -107,7 +107,8 @@ On an API 35 emulator with a software CPU both photos took 70 to 90 s per page w
 
 - Time is render plus JPEG encoding, without writing the PDF. The limit of 5 s holds for a phone; the test does not check it. It is a debug build, and the generated page has less detail than a photo.
 - Peak memory is the largest resident memory of the process while the page was rendered, native memory and so bitmaps included. "Above the start" is what the page added. The bitmap that the test uses to make the photo is freed before.
-- `noProcessExitForMemory` reports the earlier process exits for low memory and fails on one by the memory limiter (`MemoryLimiter` in the description). The compile SDK has no `REASON_MEMORY_LIMITER`. Uninstalling the app removes the exit history, so run the test again after the others, without uninstalling.
+- Where `/proc/self/clear_refs` cannot be written, the peak is reported as unknown.
+- `noProcessExitForMemory` looks at the process exits since the app was installed or updated. It reports those for low memory and fails on one by the memory limiter (`MemoryLimiter` in the description; the compile SDK has no `REASON_MEMORY_LIMITER`). It is skipped before Android 17, which brought the limiter, and when there was no exit. So after the other device tests, run it again without installing or uninstalling in between.
 
 ## Findings on the first real pages
 
@@ -116,7 +117,7 @@ Ten pages from nine photos of one magazine in one light, reduced to 3.7 megapixe
 - D4 (pages without paper unchanged) holds on two of four such pages: the dark full-page photos get no correction. The two bright full-page photos are changed visibly.
 - On the page with a large dark photo above text the photo stays as it was.
 - D1 (channels at most 0.03 apart) holds at every measured place on one of the six pages; the largest difference on a page is 0.01 to 0.05.
-- D2 (paper 0.90 to 1.0) holds at every place on two of the six pages. The darkest misses are 0.62 to 0.82, partly next to the fold.
+- D2 (paper 0.90 to 1.0) holds at every place on two of the six pages, and on three without the two places that are a tenth of the page width from the fold (0.79 and 0.62), which D2 excludes. The other misses are 0.76 to 0.89.
 - D3 (at most 2 percentage points more clipped pixels) fails on six pages: a full-page photo with sky and spray (+12), another photo page without blank paper (+8), two pages with sky in the upper half (+15 and +12), a text page with photos (+5), and a white page with tinted boxes (up to +42 in one bright photo).
 - A full-page photo with sky and spray and no blank paper gets the curved model with a paper value from 0.40 to 1.05, so that one corner is washed out.
 - The white page with tinted boxes falls back to one uniform correction, so that the light falloff stays (paper 0.76 to 1.0).
@@ -126,13 +127,28 @@ No rule was found that keeps sky and spray apart from paper without harm elsewhe
 | Change | Effect |
 |---|---|
 | Colour limit 0.06 instead of 0.12 | D3 on the pages with sky in the upper half hardly changes; one photo page without paper gets better (+12 to +7), another worse (+8 to +14) |
-| Flatness limit 0.025 instead of 0.04 | two photo pages are left nearly or fully alone, but a dark page without paper is brightened (+56) and paper gets less neutral |
+| Flatness limit 0.025 instead of 0.04 | two photo pages are left nearly or fully alone, but a photo on a text page clips more (+0.1 to +11.8) and a dark page without paper is brightened (+56); paper is about as neutral (31 instead of 30 of 36 places within the limit, mixed by page) |
 | No extra allowance for distance from the paper | no effect |
-| Only the region the paper starts from, no separate regions | the photo pages without paper are left alone, but paper on a text page is lost (difference between channels up to 0.18) |
+| Only the region the paper starts from, no separate regions | the photo pages without paper are left alone, but paper on a page with sky in the upper half is lost (difference between channels up to 0.18) |
 | Largest region as the start, no separate regions | a dark page without paper is brightened (+56) |
 | Fit that leans towards the brightest tiles | paper more neutral, but darker than 0.90 in more places, and the photo with spray gets worse |
+| No correction for curved and plane when more than 5% of the tiles are not paper and over 5% brighter than the fitted paper | the page with spray stays as it was (+12 to 0), the other nine are unchanged; not robust against glare, see below |
+
+The last rule was not taken over. With a synthetic glare spot added to every page, in four different places, a page with sky in the upper half lost its correction in one case, and the page with spray was corrected again in two.
+
+The model can also depend on how exactly the corners are set. With each corner of a full-page photo moved at random by up to 2% of the photo size, the model was uniform, plane or curved, and differed from the one of the given corners in 4 of 7 trials; on the page with spray it changed from curved to plane in 2 of 7.
 
 The user can switch the correction off for such a page. A better answer probably needs to know where the printed pictures are.
+
+## Walkthrough on the emulator
+
+Checks E1 to E3 of `docs/test-plan.md`, API 35 emulator with a software CPU, three real pages, driven with `adb`.
+
+- E1: import in the chosen order, all four corners dragged, turn and correction switch: the preview followed each change. While a new preview is made, the old picture and its text stay, without a sign of progress. On this emulator that took up to a minute.
+- E2: a page was moved and another deleted, together with its photo; the scan was the same after `am kill` and a restart.
+- E3: the PDF had both pages in the right order and orientation and passed `qpdf --check`. The first export, started while the page list still made its thumbnails after the restart, ended without a file about 60 s after its start. This fits the 60 s limit for waiting on the renderer; the message was not seen. The second one, without other work, passed. A phone is not expected to reach the limit, but the export depends on it.
+
+Not covered: the camera app, German texts, dark mode and TalkBack.
 
 ## Planned extension points
 
