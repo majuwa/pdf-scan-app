@@ -140,7 +140,7 @@ The PDF is written to a cache file first and then copied to the `CreateDocument`
 
 ## Risks / Trade-offs
 
-- [A flat, bright area such as sky in a full-page photo or tinted paper is taken for paper] → the UI shows the model used, and correction can be switched off per page.
+- [A flat, bright area such as sky in a full-page photo or tinted paper is taken for paper] → the UI shows the model used, and correction can be switched off per page. The first real pages show this with sky and spray; no rule that separates them from paper was found (`docs/architecture.md`, findings).
 - [Thresholds do not fit real pages] → they are constants in one file; task 5.4 renders real pages before any UI is built, and task 8.2 repeats this in the finished app.
 - [Own Kotlin sampler is too slow] → task 5.5 measures it. Over 5 s per A4 page on the owner's phone: use several cores per band before thinking about native code.
 - [Wrong page format distorts the page] → custom size in mm. Estimating the format from the photo is unreliable for pages that disappear into a fold.

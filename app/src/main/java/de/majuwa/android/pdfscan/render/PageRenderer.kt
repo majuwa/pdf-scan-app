@@ -176,20 +176,14 @@ suspend fun PageRenderer.encode(
     photo: File,
     page: Page,
     format: PageFormat,
-): EncodedPage {
-    val rendered = render(photo, page, format)
-    return withContext(Dispatchers.Default) {
-        val bitmap = rendered.bitmap
+): EncodedPage = render(photo, page, format).encode()
+
+/** Encodes the page for the PDF and releases its bitmap. */
+suspend fun RenderedPage.encode(): EncodedPage =
+    withContext(Dispatchers.Default) {
         try {
-            EncodedPage(
-                encodeJpeg(bitmap),
-                bitmap.width,
-                bitmap.height,
-                rendered.size.widthMm,
-                rendered.size.heightMm,
-            )
+            EncodedPage(encodeJpeg(bitmap), bitmap.width, bitmap.height, size.widthMm, size.heightMm)
         } finally {
             bitmap.recycle()
         }
     }
-}

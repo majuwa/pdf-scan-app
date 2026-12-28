@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.OutputStream
 
-private class FileTarget(
+internal class FileTarget(
     private val file: File,
 ) : ExportTarget {
     var deleted = false

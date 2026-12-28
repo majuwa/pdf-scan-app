@@ -35,6 +35,8 @@ Requires the Android SDK (platform 37.1). Set `sdk.dir` in `local.properties`.
 ./gradlew connectedDebugAndroidTest   # needs an API 35 emulator or a phone
 ```
 
+The unit tests also check a generated PDF with `qpdf` and `pdfinfo` (poppler), and skip these checks where the tools are not installed. CI does not install them.
+
 `connectedDebugAndroidTest` uninstalls the app afterwards, which deletes the current scan on that device.
 
 ## Docs
