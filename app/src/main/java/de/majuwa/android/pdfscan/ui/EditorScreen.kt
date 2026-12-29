@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -41,6 +43,7 @@ import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.imaging.CorrectionModel
 import de.majuwa.android.pdfscan.imaging.PageFormat
+import de.majuwa.android.pdfscan.imaging.straightened
 
 private const val QUARTERS = 4
 
@@ -53,8 +56,8 @@ fun EditorScreen(
     view: EditorView,
     messages: @Composable () -> Unit,
 ) {
-    val number = draft.pages.indexOfFirst { it.photo == page.photo } + 1
-    val update = { change: (Page) -> Page -> viewModel.change { edit { it.update(page.photo, change) } } }
+    val number = draft.pages.indexOfFirst { it.id == page.id } + 1
+    val update = { change: (Page) -> Page -> viewModel.change { edit { it.update(page.id, change) } } }
 
     Scaffold(
         snackbarHost = messages,
@@ -82,12 +85,17 @@ fun EditorScreen(
             Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ViewChoice(view) { viewModel.show(Screen.Editor(page.photo, it)) }
+            ViewChoice(view) { viewModel.show(Screen.Editor(page.id, it)) }
             when (view) {
                 EditorView.OUTLINE -> {
                     OutlineView(viewModel.images, page, Modifier.weight(1f).fillMaxWidth()) { outline ->
                         update { it.copy(outline = outline) }
                     }
+                    OutlineActions(
+                        page = page,
+                        onStraighten = { update { it.copy(outline = it.outline.straightened()) } },
+                        onSplit = { viewModel.change { split(page.id) } },
+                    )
                 }
 
                 EditorView.RESULT -> {
@@ -116,6 +124,22 @@ private fun ViewChoice(
                 Text(stringResource(label))
             }
         }
+    }
+}
+
+/** What can be done with the outline besides dragging it. */
+@Composable
+private fun OutlineActions(
+    page: Page,
+    onStraighten: () -> Unit,
+    onSplit: () -> Unit,
+) {
+    val splittable = remember(page.outline, page.quarterTurns) { page.halves(page.id) != null }
+    FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center) {
+        TextButton(onClick = onStraighten, enabled = page.outline.curved) {
+            Text(stringResource(R.string.straighten_edges))
+        }
+        TextButton(onClick = onSplit, enabled = splittable) { Text(stringResource(R.string.split_page)) }
     }
 }
 

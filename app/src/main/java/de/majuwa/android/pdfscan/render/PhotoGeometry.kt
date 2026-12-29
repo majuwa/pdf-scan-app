@@ -1,8 +1,10 @@
 package de.majuwa.android.pdfscan.render
 
+import de.majuwa.android.pdfscan.imaging.PageArea
 import de.majuwa.android.pdfscan.imaging.PageMap
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.imaging.area
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -96,8 +98,16 @@ fun storedRegion(
     orientation: Orientation,
     storedWidth: Int,
     storedHeight: Int,
+): PixelRect = storedRegion(outline.area(), orientation, storedWidth, storedHeight)
+
+/** The stored pixels that hold the whole upright [area], also where its edges are curved. */
+fun storedRegion(
+    area: PageArea,
+    orientation: Orientation,
+    storedWidth: Int,
+    storedHeight: Int,
 ): PixelRect {
-    val corners = outline.corners.map(orientation::toStored)
+    val corners = area.covering().map(orientation::toStored)
     return PixelRect(
         (floor(corners.minOf { it.x } * storedWidth).toInt() - 1).coerceIn(0, storedWidth - 1),
         (floor(corners.minOf { it.y } * storedHeight).toInt() - 1).coerceIn(0, storedHeight - 1),

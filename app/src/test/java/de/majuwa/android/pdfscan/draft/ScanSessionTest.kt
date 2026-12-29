@@ -1,5 +1,7 @@
 package de.majuwa.android.pdfscan.draft
 
+import de.majuwa.android.pdfscan.imaging.Point
+import de.majuwa.android.pdfscan.imaging.Quad
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -437,6 +439,59 @@ class ScanSessionTest {
         runBlocking { session.newScan() }
 
         assertEquals(ScanState.Ready(Draft()), session.state.value)
+        assertEquals(emptyList<String>(), photos())
+    }
+
+    private val found = Quad(Point(0.2, 0.2), Point(0.8, 0.2), Point(0.8, 0.8), Point(0.2, 0.8))
+
+    private fun suggesting(outline: Quad?) =
+        ScanSession(
+            store = DraftStore(folder),
+            isPhoto = { it.readText().startsWith(PHOTO) },
+            lane = Dispatchers.Unconfined,
+            newName = { "p${++names}" },
+            suggest = { outline },
+        ).also { runBlocking { it.load() } }
+
+    private fun ScanSession.outlines() = runBlocking { draft()?.pages.orEmpty().map { it.outline } }
+
+    @Test
+    fun `a new page gets the suggested outline, imported or taken`() {
+        val session = suggesting(found)
+        add(session, 1)
+        val file = runBlocking { session.prepareCapture() } ?: error("no file")
+        file.writeText(PHOTO)
+        runBlocking { session.captureFinished(true) }
+
+        assertEquals(listOf(found, found), session.outlines())
+    }
+
+    @Test
+    fun `without a usable suggestion the default outline stays`() {
+        val point = Point(0.5, 0.5)
+        for (outline in listOf(null, Quad(point, point, point, point))) {
+            val session = suggesting(outline)
+            add(session, 1)
+
+            assertEquals(Quad.DEFAULT, session.outlines().last())
+        }
+    }
+
+    @Test
+    fun `deleting one half of a split page keeps the photo for the other`() {
+        val session = loadedSession()
+        add(session, 1)
+        runBlocking { session.split("p1") }
+        val (first, second) = runBlocking { session.draft() }?.pages.orEmpty()
+        assertEquals(first.photo, second.photo)
+
+        runBlocking { session.delete(first.id) }
+
+        assertEquals(listOf("p1"), photos())
+        assertEquals(listOf(second), runBlocking { loadedSession().draft() }?.pages)
+
+        runBlocking { session.delete(second.id) }
+
         assertEquals(emptyList<String>(), photos())
     }
 }

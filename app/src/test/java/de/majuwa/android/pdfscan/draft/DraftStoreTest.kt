@@ -3,6 +3,8 @@ package de.majuwa.android.pdfscan.draft
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.imaging.bendingBy
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -41,7 +43,7 @@ class DraftStoreTest {
 
             assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
         }
-        assertTrue(json.readText().contains("\"version\":1"))
+        assertTrue(json.readText().contains("\"version\":2"))
         assertEquals(listOf("draft.json"), files())
     }
 
@@ -57,10 +59,55 @@ class DraftStoreTest {
     }
 
     @Test
+    fun `a draft of version 1 is loaded with everything and ids from the photo names`() {
+        photo("a")
+        photo("b")
+        val corner = { x: Double, y: Double -> "{\"x\":$x,\"y\":$y}" }
+        val stored =
+            "{\"topLeft\":${corner(0.1, 0.2)},\"topRight\":${corner(0.9, 0.1)}," +
+                "\"bottomRight\":${corner(0.8, 0.9)},\"bottomLeft\":${corner(0.2, 0.8)}}"
+        json.writeText(
+            "{\"version\":1,\"format\":{\"type\":\"a5\"},\"pendingCapture\":\"c\",\"pages\":[" +
+                "{\"photo\":\"a\",\"outline\":$stored,\"quarterTurns\":3,\"correction\":false},{\"photo\":\"b\"}]}",
+        )
+
+        val loaded = DraftStore(folder).load()
+
+        val expected =
+            Draft(
+                pages = listOf(Page("a", outline, quarterTurns = 3, correction = false, id = "a"), Page("b", id = "b")),
+                format = PageFormat.A5,
+                pendingCapture = "c",
+            )
+        assertEquals(LoadResult.Loaded(expected), loaded)
+        assertEquals(listOf("a", "b", "draft.json"), files())
+    }
+
+    @Test
+    fun `curved edges and shared photos are stored`() {
+        photo("a")
+        val curved = outline.bendingBy(0, -0.03)
+        val draft = Draft(pages = listOf(Page("a", curved), Page("a", outline, id = "second")))
+        loadedStore().save(draft)
+
+        assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
+        assertEquals(listOf("a", "draft.json"), files())
+    }
+
+    @Test
+    fun `two pages with one id and invalid curves are left untouched`() {
+        assertKept("{\"version\":2,\"pages\":[{\"photo\":\"a\"},{\"photo\":\"b\",\"id\":\"a\"}]}")
+        val crossing =
+            Quad.DEFAULT.copy(topBend = listOf(Point(0.5, 0.99)), bottomBend = listOf(Point(0.5, 0.01)))
+        val page = Json.encodeToString(Page("a", crossing))
+        assertKept("{\"version\":2,\"pages\":[$page]}")
+    }
+
+    @Test
     fun brokenJsonIsLeftUntouched() = assertKept("{\"version\":1,\"pages\":[")
 
     @Test
-    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":2,\"pages\":[],\"added\":true}")
+    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":3,\"pages\":[],\"added\":true}")
 
     @Test
     fun missingVersionIsLeftUntouched() = assertKept("{\"pages\":[]}")

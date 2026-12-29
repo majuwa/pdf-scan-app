@@ -11,37 +11,53 @@ data class Point(
     val y: Double,
 )
 
-/** The page outline: four corners, clockwise on screen, starting at the top left of the page. */
+/**
+ * The page outline: four corners, clockwise on screen, starting at the top left of the page. Each
+ * edge can be curved by points between its corners, listed in the same clockwise direction; an edge
+ * without them is straight.
+ */
 @Serializable
 data class Quad(
     val topLeft: Point,
     val topRight: Point,
     val bottomRight: Point,
     val bottomLeft: Point,
+    val topBend: List<Point> = emptyList(),
+    val rightBend: List<Point> = emptyList(),
+    val bottomBend: List<Point> = emptyList(),
+    val leftBend: List<Point> = emptyList(),
 ) {
     val corners: List<Point>
         get() = listOf(topLeft, topRight, bottomRight, bottomLeft)
+
+    /** The points of each edge; edge `i` runs from corner `i` to the next one. */
+    val bends: List<List<Point>>
+        get() = listOf(topBend, rightBend, bottomBend, leftBend)
+
+    val curved: Boolean
+        get() = bends.any { it.isNotEmpty() }
 
     /**
      * The same area with the page turned by [quarterTurns] steps of 90° clockwise.
      * Only the role of each corner changes.
      */
     fun turned(quarterTurns: Int): Quad {
-        val points = corners
-        val shift = quarterTurns.mod(points.size)
+        val shift = quarterTurns.mod(SIDES)
 
-        fun at(index: Int) = points[(index - shift).mod(points.size)]
-        return Quad(at(0), at(1), at(2), at(3))
+        fun <T> List<T>.shifted() = List(SIDES) { this[(it - shift).mod(SIDES)] }
+        return of(corners.shifted(), bends.shifted())
     }
 
     /**
      * True when the outline lies inside the photo, is convex, keeps its clockwise order
-     * and is large enough to straighten a page from it.
+     * and is large enough to straighten a page from it. Curved edges must also stay inside the
+     * photo and must not cross.
      */
     fun isValid(): Boolean {
         val points = corners
         val inside = points.all { it.x in 0.0..1.0 && it.y in 0.0..1.0 }
-        return inside && points.indices.all { isProperCorner(points, it) } && area() >= MIN_AREA
+        val proper = inside && points.indices.all { isProperCorner(points, it) } && area() >= MIN_AREA
+        return proper && (!curved || hasUsableCurves())
     }
 
     private fun isProperCorner(
@@ -73,6 +89,15 @@ data class Quad(
     }
 
     companion object {
+        /** The number of corners and of edges. */
+        const val SIDES = 4
+
+        /** The outline with the four [corners] and the four lists of edge points. */
+        fun of(
+            corners: List<Point>,
+            bends: List<List<Point>>,
+        ): Quad = Quad(corners[0], corners[1], corners[2], corners[3], bends[0], bends[1], bends[2], bends[3])
+
         private const val DEFAULT_INSET = 0.05
         private const val MIN_EDGE = 0.05
         private const val MIN_AREA = 0.01

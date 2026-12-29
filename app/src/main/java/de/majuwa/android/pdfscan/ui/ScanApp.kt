@@ -41,7 +41,7 @@ fun ScanApp(
         val messages = @Composable { SnackbarHost(snackbar) }
         val draft = (scan as? ScanState.Ready)?.draft
         val editor = screen as? Screen.Editor
-        val page = draft?.pages?.firstOrNull { it.photo == editor?.photo }
+        val page = draft?.pages?.firstOrNull { it.id == editor?.page }
         if (draft != null && editor != null && page != null) {
             BackHandler { viewModel.show(Screen.Pages) }
             EditorScreen(viewModel, draft, page, editor.view, messages)

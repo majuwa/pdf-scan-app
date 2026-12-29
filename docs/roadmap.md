@@ -5,7 +5,7 @@ Each entry becomes its own OpenSpec change. The order can change after the spike
 ## Changes
 
 1. **`capture-to-pdf`** (built and archived; checks on a phone skipped): photos, manual outline, page format, colour correction, PDF. Offline.
-2. **Page edges and curved pages**: suggest the outline, trace curved edges, flatten with a Coons patch, handles for manual correction, split double pages. First likely use of OpenCV. Needs spikes A and B.
+2. **`page-shape`** (built): suggested outline, curved top and bottom edges flattened with a Coons patch, handles, split double pages; own code without OpenCV. Spikes A and B (quality on real pages) are still open.
 3. **PDF import**: take the embedded images at native resolution, render the page only as a fallback.
 4. **`searchable-pdf`** (built): on-device ML Kit OCR behind an interface, invisible text layer. Spike C (comparison with other engines on real pages) is still open.
 5. **Glare mask and review report**: find glare on the original pixels, list affected areas and uncertain words. Needs spike D.

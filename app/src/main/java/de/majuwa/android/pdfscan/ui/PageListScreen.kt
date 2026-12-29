@@ -166,26 +166,26 @@ private fun Pages(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            itemsIndexed(draft.pages, key = { _, page -> page.photo }) { index, page ->
+            itemsIndexed(draft.pages, key = { _, page -> page.id }) { index, page ->
                 PageRow(
                     viewModel = viewModel,
                     page = page,
                     format = draft.format,
                     number = index + 1,
                     count = draft.pages.size,
-                    onDelete = { deleting = page.photo },
+                    onDelete = { deleting = page.id },
                 )
             }
         }
     }
-    val index = draft.pages.indexOfFirst { it.photo == deleting }
+    val index = draft.pages.indexOfFirst { it.id == deleting }
     if (index >= 0) {
-        val photo = draft.pages[index].photo
+        val id = draft.pages[index].id
         ConfirmDialog(
             title = stringResource(R.string.delete_title, index + 1),
             text = stringResource(R.string.delete_text),
             confirm = stringResource(R.string.delete_confirm),
-            onConfirm = { viewModel.change { delete(photo) } },
+            onConfirm = { viewModel.change { delete(id) } },
             onDismiss = { deleting = null },
         )
     }
@@ -202,7 +202,7 @@ private fun PageRow(
 ) {
     val editLabel = stringResource(R.string.page_edit, number)
     Card(
-        onClick = { viewModel.show(Screen.Editor(page.photo)) },
+        onClick = { viewModel.show(Screen.Editor(page.id)) },
         modifier = Modifier.fillMaxWidth().semantics { onClick(label = editLabel, action = null) },
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -212,10 +212,10 @@ private fun PageRow(
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
-            IconButton(onClick = { viewModel.change { edit { it.move(page.photo, -1) } } }, enabled = number > 1) {
+            IconButton(onClick = { viewModel.change { edit { it.move(page.id, -1) } } }, enabled = number > 1) {
                 Icon(painterResource(R.drawable.ic_up), stringResource(R.string.page_earlier, number))
             }
-            IconButton(onClick = { viewModel.change { edit { it.move(page.photo, 1) } } }, enabled = number < count) {
+            IconButton(onClick = { viewModel.change { edit { it.move(page.id, 1) } } }, enabled = number < count) {
                 Icon(painterResource(R.drawable.ic_down), stringResource(R.string.page_later, number))
             }
             IconButton(onClick = onDelete) {

@@ -2,11 +2,13 @@ package de.majuwa.android.pdfscan.draft
 
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.imaging.halves
 import kotlinx.serialization.Serializable
 
 /**
  * One page of the scan: the untouched photo and how to render it. [photo] is the name of the file
- * in the draft folder and identifies the page.
+ * in the draft folder; two pages of one double page share it. [id] identifies the page. A new page
+ * takes the name of its photo, as do the pages of drafts from before there were ids.
  */
 @Serializable
 data class Page(
@@ -14,7 +16,17 @@ data class Page(
     val outline: Quad = Quad.DEFAULT,
     val quarterTurns: Int = 0,
     val correction: Boolean = true,
-)
+    val id: String = photo,
+) {
+    /**
+     * The left and right half of this page as it is shown, or null when it is too small to split.
+     * The right half gets [newId].
+     */
+    fun halves(newId: String): Pair<Page, Page>? =
+        outline.turned(quarterTurns).halves()?.let { (left, right) ->
+            copy(outline = left.turned(-quarterTurns)) to copy(outline = right.turned(-quarterTurns), id = newId)
+        }
+}
 
 /** The current scan. [pendingCapture] names the photo that the camera app was asked to write. */
 @Serializable
@@ -28,14 +40,14 @@ data class Draft(
     fun add(page: Page): Draft = copy(pages = pages + page)
 
     /**
-     * Moves the page of [photo] by [offset] positions, negative towards the start. It stops at the
+     * Moves the page [id] by [offset] positions, negative towards the start. It stops at the
      * first and the last position.
      */
     fun move(
-        photo: String,
+        id: String,
         offset: Int,
     ): Draft {
-        val from = pages.indexOfFirst { it.photo == photo }
+        val from = pages.indexOfFirst { it.id == id }
         if (from < 0) return this
         val to = (from + offset).coerceIn(0, pages.lastIndex)
         val moved = pages.toMutableList()
@@ -43,17 +55,26 @@ data class Draft(
         return copy(pages = moved)
     }
 
-    /** Removes the page of [photo]; the file is not touched. */
-    fun delete(photo: String): Draft = copy(pages = pages.filterNot { it.photo == photo })
+    /** Removes the page [id]; no file is touched. */
+    fun delete(id: String): Draft = copy(pages = pages.filterNot { it.id == id })
 
-    /** Replaces the page of [photo] with the result of [change]. */
+    /** Replaces the page [id] with the result of [change]. */
     fun update(
-        photo: String,
+        id: String,
         change: (Page) -> Page,
-    ): Draft = copy(pages = pages.map { if (it.photo == photo) change(it) else it })
+    ): Draft = copy(pages = pages.map { if (it.id == id) change(it) else it })
+
+    /** Replaces the page [id] with its two halves, the right one with [newId]. */
+    fun split(
+        id: String,
+        newId: String,
+    ): Draft =
+        copy(
+            pages = pages.flatMap { page -> page.takeIf { it.id == id }?.halves(newId)?.toList() ?: listOf(page) },
+        )
 
     companion object {
         /** Version of the stored format. */
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }

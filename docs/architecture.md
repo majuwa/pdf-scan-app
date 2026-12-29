@@ -8,7 +8,7 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 
 | Package | Task | Android imports |
 |---|---|---|
-| `imaging` | outline, page formats, mapping, resampling, paper white | no |
+| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white | no |
 | `text` | recognised words and their places on the page | no |
 | `pdf` | streaming PDF writer with invisible text layer | no |
 | `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
@@ -24,10 +24,11 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 ```text
 camera app / photo picker
   -> photo file in private storage (never changed)  + settings (outline, turn, correction)
+     (the outline of a new page is suggested from the photo reduced to 800 pixels)
   -> inner outline: 0.4% trimmed per side (stored corners unchanged)
   -> decode only the outline's region, sRGB, at most 24 MP
      (orientation is applied to coordinates, not pixels)
-  -> PageMap: output page -> photo          (4 corners now, curved later)
+  -> PageMap: output page -> photo          (homography; Coons patch with curved edges)
   -> resample in bands to the page format   (at most 300 dpi and 12 MP, no upscaling)
   -> paper white: curved / plane / uniform / none
   -> JPEG
@@ -47,6 +48,16 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
 - Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
 - The app does not declare the `CAMERA` permission. Otherwise the camera intent fails until it is granted.
+
+## Page geometry
+
+- A `Quad` has four corners and, per edge, optional points between them. A curve is interpolated with PCHIP over the offset from the straight line between the corners, so moving a corner keeps its shape.
+- `CoonsMap` builds the patch in the plane of the corners, with each edge parametrised by arc length, and then applies the homography. With straight edges it equals the homography, and `Homography` is used directly. The page proportions come from the arc lengths in the photo; the decoded region covers a grid of the whole patch; the 0.4% trim is taken in page coordinates.
+- A valid curve has its points in order, at most a quarter of the edge length from the straight line, and gives a patch without folds inside the photo.
+- `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter, lies completely in the photo, and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
+- The suggestion is made before the page is added, so it never changes an outline that the user could have moved. It does not wait for the render gate.
+- A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
+- Draft version 2 added ids and curve points. Version 1 is read as it is; its page ids are the photo names.
 
 ## Text layer
 
@@ -150,8 +161,7 @@ Two activities, after the scan session was shared (same emulator): a page delete
 
 | Feature | Where |
 |---|---|
-| Edge detection | sets the outline |
-| Dewarping | another `PageMap` |
+| Text-line or neural dewarping | another `PageMap` |
 | PDF import | another source of photo files |
 | Glare mask | original photo plus the same `PageMap` |
 | OpenRouter | crops of rendered pages; the app must work without a key |

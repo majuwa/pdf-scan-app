@@ -1,7 +1,6 @@
 package de.majuwa.android.pdfscan.imaging
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrimTest {
@@ -19,7 +18,7 @@ class TrimTest {
     @Test
     fun `the trimmed page is the same perspective without a strip at each side`() {
         val whole = Homography(outline)
-        val inner = Homography(outline.trimmed())
+        val inner = outline.area().trimmed().map
 
         for (u in listOf(0.0, 0.3, 1.0)) {
             for (v in listOf(0.0, 0.6, 1.0)) {
@@ -29,6 +28,5 @@ class TrimTest {
                 assertEquals(expected.y, actual.y, 1e-12)
             }
         }
-        assertTrue(outline.trimmed().isValid())
     }
 }

@@ -6,7 +6,8 @@ Status: first version. Tested on an emulator with generated pages and with real 
 
 ## Features
 - Take page photos with the phone's camera app, or add existing photos.
-- Mark each page with four corners and turn it in 90° steps. A strip of 0.4% at each side of the outline is left out, so that the table around the page does not show.
+- The outline of a new page is suggested when a light page lies completely on a darker, plain surface; curved top and bottom edges are traced too.
+- Correct the four corners, follow a curved page with the handle in the middle of the top and bottom edge (the page is flattened), split a double page into two pages, and turn pages in 90° steps. A strip of 0.4% at each side of the outline is left out, so that the table around the page does not show.
 - Straighten to A4, A5, US Letter or a custom size (50 to 500 mm per side), one format per scan.
 - Remove colour cast and uneven light by using the paper white; can be switched off per page.
 - Reorder and delete pages. The current scan survives an app restart.
@@ -15,8 +16,8 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Runs on the device, asks for no permission, in English and German. Needs Android 15 or newer.
 
 ## Limits
-- The page outline is set by hand.
-- Curved pages stay curved, double pages are not split, and glare is not removed.
+- The suggested outline was tested on generated pictures only, not on real photos. No suggestion is made for dark pages, busy surfaces, a page that reaches the photo edge or curved left and right edges; then set the outline by hand. A double page is suggested as one outline.
+- Curves are flattened from the top and bottom edge only; text lines are not analysed. Glare is not removed.
 - Recognised text cannot be checked or edited, and can hold errors. Only Latin script is read. Text that does not run horizontally on the page is placed poorly.
 - The bundled recognition model makes the release APK about 33 MB (all three ABIs; 32-bit x86 is not supported).
 - One scan at a time. No PDF import.
