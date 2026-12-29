@@ -1,6 +1,6 @@
 # Architecture
 
-Status: built in OpenSpec change `capture-to-pdf`, archived in `openspec/changes/archive/`; real pages were rendered on an emulator, the colour checks D1 to D4 are not all met, and checks on a phone were skipped when the change was archived. The reasons are in that change's `design.md`.
+Status: built in OpenSpec change `capture-to-pdf`, archived in `openspec/changes/archive/`; real pages were rendered on an emulator, the colour checks D1 to D4 are not all met, and checks on a phone were skipped when the change was archived. The reasons are in that change's `design.md`. The changes `searchable-pdf`, `page-shape`, `glare-report` and `llm-reading` were archived there too, without a test on a phone, on real pages or against the real OpenRouter service.
 
 ## Layout
 

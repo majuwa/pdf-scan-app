@@ -29,7 +29,7 @@ Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
 - Never commit test scans, PDFs or API keys (`testdata/` is ignored).
 
 ## Privacy
-- The merged manifest holds no network permission and nothing of ML Kit's `datatransport` usage reporting. Check `MergedManifestTest` after adding a library.
+- The only network permission in the merged manifest is `INTERNET`, for AI reading. Nothing is sent without the user's key, consent and an explicit start. Nothing of ML Kit's `datatransport` usage reporting may be in it. Check `MergedManifestTest` after adding a library.
 
 ## LLM access
 - LLM calls go through OpenRouter with the user's own key, not the Anthropic API directly.

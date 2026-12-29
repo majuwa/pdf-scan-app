@@ -5,15 +5,15 @@ Each entry becomes its own OpenSpec change. The order can change after the spike
 ## Changes
 
 1. **`capture-to-pdf`** (built and archived; checks on a phone skipped): photos, manual outline, page format, colour correction, PDF. Offline.
-2. **`page-shape`** (built): suggested outline, curved top and bottom edges flattened with a Coons patch, handles, split double pages; own code without OpenCV. Spikes A and B (quality on real pages) are still open.
-3. **PDF import**: take the embedded images at native resolution, render the page only as a fallback.
-4. **`searchable-pdf`** (built): on-device ML Kit OCR behind an interface, invisible text layer. Spike C (comparison with other engines on real pages) is still open.
-5. **`glare-report`** (built): glare mask on the original pixels, mild sheen lowered on request, review report with glare areas and uncertain words. Thresholds are untuned; spike D is still open.
-6. **`llm-reading`** (built, not run against the real service): own key, consent before the first upload, crops only, two different runs, escalation, everything uncertain goes to the report. Spike E is still open.
+2. **`page-shape`** (built and archived): suggested outline, curved top and bottom edges flattened with a Coons patch, handles, split double pages; own code without OpenCV. Spikes A and B (quality on real pages) are still open.
+3. **PDF import** (left out on the owner's decision, 2026-12-29): take the embedded images at native resolution, render the page only as a fallback.
+4. **`searchable-pdf`** (built and archived): on-device ML Kit OCR behind an interface, invisible text layer. Spike C (comparison with other engines on real pages) is still open.
+5. **`glare-report`** (built and archived): glare mask on the original pixels, mild sheen lowered on request, review report with glare areas and uncertain words. Thresholds are untuned; spike D is still open.
+6. **`llm-reading`** (built and archived, not run against the real service): own key, consent before the first upload, crops only, two different runs, escalation, everything uncertain goes to the report. Spike E is still open.
 7. **In-app camera and multi-shot merge**: CameraX, live hints for glare, blur and tilt, combine shots with different light positions.
 8. **Optional**: inpainting for background only, rebuild mode with retyped text, scan library.
 
-Change 3 is independent and can move forward if existing scans matter more than new photos.
+Change 3 is independent and can be taken up later if existing scans are to be processed.
 
 ## Spikes
 
