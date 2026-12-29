@@ -13,11 +13,15 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Reorder and delete pages. The current scan survives an app restart.
 - Export all pages as one PDF to a location you choose.
 - The PDF can be searched and copied: the text is read on the device (Latin script, no key, no network) and placed invisibly over the page. If a page cannot be read, you are told and can export without text.
+- Review report: per page the areas under glare and the words that are uncertain (under glare or recognised with low confidence), with their line. It can be shared as plain text.
+- Mild sheen inside a glare area is lowered when colour correction is on. Nothing is filled in.
 - Runs on the device, asks for no permission, in English and German. Needs Android 15 or newer.
 
 ## Limits
 - The suggested outline was tested on generated pictures only, not on real photos. No suggestion is made for dark pages, busy or colourful surfaces, a page that covers less than half of the photo or reaches its edge, a page with a dark or coloured part at its border (also a spread with a photo on one side) or curved left and right edges; then set the outline by hand. A plain double page is suggested as one outline. A large light box on a dull, dark page that fills the photo can still be taken for the page, and a part of a page in the colour of the surface is cut off.
-- Curves are flattened from the top and bottom edge only; text lines are not analysed. Glare is not removed.
+- Curves are flattened from the top and bottom edge only; text lines are not analysed.
+- Glare detection was tested on generated pictures only and its thresholds are untuned. Bright printed areas, such as sky or white boxes on tinted paper, can be reported as glare and then be darkened; switch the correction off for such a page. Washed-out areas that are not brighter than the paper are missed, and glare on paper that is nearly white cannot be told from the paper. Destroyed areas stay as they are.
+- The report cannot list words that were not recognised at all, only the glare area over them. Words cannot be edited.
 - Recognised text cannot be checked or edited, and can hold errors. Only Latin script is read. Text that does not run horizontally on the page is placed poorly.
 - The bundled recognition model makes the release APK about 33 MB (all three ABIs; 32-bit x86 is not supported).
 - One scan at a time. No PDF import.

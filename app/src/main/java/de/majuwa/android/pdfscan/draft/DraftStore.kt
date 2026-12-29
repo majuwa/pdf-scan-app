@@ -1,6 +1,7 @@
 package de.majuwa.android.pdfscan.draft
 
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.text.PageReading
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -12,6 +13,8 @@ import java.nio.file.StandardCopyOption
 
 private const val DRAFT_FILE = "draft.json"
 private const val TEMPORARY_FILE = "draft.json.tmp"
+
+private fun readingName(page: String) = "reading-$page.json"
 
 /** What [DraftStore.load] found. */
 sealed interface LoadResult {
@@ -77,7 +80,8 @@ class DraftStore(
         }
         val draft = read() ?: return LoadResult.Unreadable
         writable = true
-        deleteAllBut(draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture))
+        val readings = draft.pages.map { readingName(it.id) }
+        deleteAllBut(draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture) + readings)
         return LoadResult.Loaded(draft)
     }
 
@@ -94,6 +98,44 @@ class DraftStore(
         writable = true
         deleteAllBut(emptyList())
         return empty
+    }
+
+    /** The stored reading of the page [id], or null when there is none or it is damaged. */
+    fun readReading(id: String): PageReading? {
+        val file = File(folder, readingName(id))
+        if (!isPlainName(file.name) || !file.isFile) return null
+        return try {
+            json.decodeFromString<PageReading>(file.readText())
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /** Stores the reading of the page [id] in one step. */
+    fun writeReading(
+        id: String,
+        reading: PageReading,
+    ) {
+        val name = readingName(id)
+        if (!isPlainName(name)) return
+        Files.createDirectories(folder.toPath())
+        val temporary = File.createTempFile("reading-", ".tmp", folder)
+        try {
+            FileOutputStream(temporary).use {
+                it.write(json.encodeToString(reading).toByteArray())
+                sync(it)
+            }
+            replace(temporary, File(folder, name))
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    fun deleteReading(id: String) {
+        val file = File(folder, readingName(id))
+        if (isPlainName(file.name) && file.isFile) delete(file)
     }
 
     private fun read(): Draft? =
@@ -133,9 +175,16 @@ class DraftStore(
             it.write(json.encodeToString(draft).toByteArray())
             sync(it)
         }
+        replace(temporary, draftFile)
+    }
+
+    private fun replace(
+        source: File,
+        target: File,
+    ) {
         Files.move(
-            temporary.toPath(),
-            draftFile.toPath(),
+            source.toPath(),
+            target.toPath(),
             StandardCopyOption.ATOMIC_MOVE,
             StandardCopyOption.REPLACE_EXISTING,
         )

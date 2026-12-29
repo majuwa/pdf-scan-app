@@ -3,7 +3,10 @@ package de.majuwa.android.pdfscan.render
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.draft.renderKey
 import de.majuwa.android.pdfscan.imaging.EdgeDetector
+import de.majuwa.android.pdfscan.imaging.GlareDetector
+import de.majuwa.android.pdfscan.imaging.GlareMask
 import de.majuwa.android.pdfscan.imaging.PageArea
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.PageSize
@@ -13,9 +16,16 @@ import de.majuwa.android.pdfscan.imaging.PixelSource
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.Resampler
+import de.majuwa.android.pdfscan.imaging.SheenReduction
 import de.majuwa.android.pdfscan.imaging.area
 import de.majuwa.android.pdfscan.imaging.trimmed
+import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.GLARE_VERSION
+import de.majuwa.android.pdfscan.text.GlareAreas
+import de.majuwa.android.pdfscan.text.OCR_VERSION
+import de.majuwa.android.pdfscan.text.PageReading
 import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.Recognition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -23,7 +33,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-/** Long edge of the rendering from which the paper white is estimated. */
+/** Long edge of the rendering from which the paper white and the glare are estimated. */
 private const val ANALYSIS_EDGE = 1024
 private const val BAND_ROWS = 128
 private const val MM_PER_INCH = 25.4
@@ -35,12 +45,21 @@ private val appGate = RenderGate()
 
 /**
  * A rendered page. [size] is the full output size of the page, also when [bitmap] is a smaller
- * preview. [paper] is the estimated paper white, or null when correction is switched off.
+ * preview. [paper] is the estimated paper white, or null when correction is switched off. [glare]
+ * is found in the uncorrected page, whether correction is on or not.
  */
 class RenderedPage(
     val bitmap: Bitmap,
     val size: PageSize,
     val paper: PaperField?,
+    val glare: GlareMask,
+)
+
+/** What the small uncorrected rendering of a page tells about its light. */
+private class Analysis(
+    val paper: PaperField?,
+    val glare: GlareMask,
+    val sheen: SheenReduction?,
 )
 
 /** Renders a page from its original photo, for previews and the export alike. */
@@ -67,7 +86,7 @@ class PageRenderer(
                         .trimmed()
                 val size = PageSize.of(area, source.uprightWidth, source.uprightHeight, format)
                 // Estimated first, so that its bitmap is gone before the large one is decoded.
-                val paper = if (page.correction) estimatePaper(source, area, size) else null
+                val analysis = analyse(source, area, size, page.correction)
                 ensureActive()
 
                 val scale = minOf(1.0, (maxEdge ?: Int.MAX_VALUE).toDouble() / maxOf(size.widthPx, size.heightPx))
@@ -75,9 +94,9 @@ class PageRenderer(
                 val height = (size.heightPx * scale).roundToInt().coerceAtLeast(1)
                 val bitmap =
                     withPagePixels(source, area, size.sourceDpi / (size.dpi * scale), width, height) { resampler ->
-                        draw(resampler, width, height, paper)
+                        draw(resampler, width, height, analysis)
                     }
-                RenderedPage(bitmap, size, paper)
+                RenderedPage(bitmap, size, analysis.paper, analysis.glare)
             }
         }
 
@@ -123,7 +142,7 @@ class PageRenderer(
         resampler: Resampler,
         width: Int,
         height: Int,
-        paper: PaperField?,
+        analysis: Analysis?,
     ): Bitmap {
         val output = createBitmap(width, height)
         var complete = false
@@ -133,7 +152,9 @@ class PageRenderer(
                 ensureActive()
                 val rows = minOf(BAND_ROWS, height - row)
                 resampler.fill(row, rows, band)
-                paper?.apply(band, width, height, row, rows)
+                // Glare adds light, so it is taken off before the paper white divides.
+                analysis?.sheen?.apply(band, width, height, row, rows)
+                analysis?.paper?.apply(band, width, height, row, rows)
                 output.setPixels(band, 0, width, 0, row, width, rows)
             }
             complete = true
@@ -143,19 +164,25 @@ class PageRenderer(
         }
     }
 
-    /** Uses only the photo, outline and format, so preview and export get the same field. */
-    private fun estimatePaper(
+    /** Uses only the photo, outline and format, so preview and export get the same result. */
+    private fun analyse(
         source: Photo,
         area: PageArea,
         size: PageSize,
-    ): PaperField {
+        correction: Boolean,
+    ): Analysis {
         val longMm = maxOf(size.widthMm, size.heightMm)
         val width = (size.widthMm / longMm * ANALYSIS_EDGE).roundToInt()
         val height = (size.heightMm / longMm * ANALYSIS_EDGE).roundToInt()
         val dpi = ANALYSIS_EDGE / (longMm / MM_PER_INCH)
         val pixels = IntArray(width * height)
         withPagePixels(source, area, size.sourceDpi / dpi, width, height) { it.fill(0, height, pixels) }
-        return PaperEstimator.estimate(pixels, width, height)
+        val glare = GlareDetector.detect(pixels, width, height)
+        return Analysis(
+            paper = if (correction) PaperEstimator.estimate(pixels, width, height) else null,
+            glare = glare,
+            sheen = if (correction) SheenReduction.of(pixels, glare) else null,
+        )
     }
 
     /** Decodes the outline's region and releases it after [use]. */
@@ -237,3 +264,26 @@ suspend fun RenderedPage.encode(ocr: OcrEngine? = null): EncodedPage =
             if (!handedOver) bitmap.recycle()
         }
     }
+
+/**
+ * Renders [page] at full size, as for the export, and reads its glare areas and its text. When only
+ * the recognition of this page fails, the reading has no text. Throws [OcrException] when an earlier
+ * recognition does not end, besides what [PageRenderer.render] throws.
+ */
+suspend fun PageRenderer.read(
+    photo: File,
+    page: Page,
+    format: PageFormat,
+    ocr: OcrEngine,
+): PageReading {
+    ocr.awaitIdle()
+    val rendered = render(photo, page, format)
+    val glare = rendered.glare.areas().map { Box(it.left, it.top, it.right, it.bottom) }
+    val recognition =
+        try {
+            Recognition(OCR_VERSION, ocr.read(rendered.bitmap))
+        } catch (ignored: OcrException) {
+            null
+        }
+    return PageReading(page.renderKey(format), recognition, GlareAreas(GLARE_VERSION, glare))
+}

@@ -8,16 +8,16 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 
 | Package | Task | Android imports |
 |---|---|---|
-| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white | no |
-| `text` | recognised words and their places on the page | no |
+| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction | no |
+| `text` | recognised words and their places on the page, stored readings, report model and text | no |
 | `pdf` | streaming PDF writer with invisible text layer | no |
 | `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
 | `render` | decode photo, render page, encode JPEG, recognise text, export | yes |
-| `ui` | theme, page list, page editor, `ViewModel` | yes |
+| `ui` | theme, page list, page editor, review report, `ViewModel` | yes |
 
-`MainActivity` owns the calls to other apps: camera, photo picker and file dialog.
+`MainActivity` owns the calls to other apps: camera, photo picker, file dialog and share sheet.
 
-`imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging` and `pdf` those from `text`. `PdfExporter` in `render` has no Android imports and is tested on the JVM too. `OcrSlot` in `render` has none either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
+`imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging` and `pdf` those from `text`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
@@ -30,6 +30,7 @@ camera app / photo picker
      (orientation is applied to coordinates, not pixels)
   -> PageMap: output page -> photo          (homography; Coons patch with curved edges)
   -> resample in bands to the page format   (at most 300 dpi and 12 MP, no upscaling)
+  -> glare mask from a small uncorrected rendering; with correction, sheen lowered inside it
   -> paper white: curved / plane / uniform / none
   -> JPEG
   -> text recognition on the same pixels (ML Kit, export only)
@@ -68,9 +69,21 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - The PDF has one Type0 font per file (`Identity-H`, CIDFontType2), written only when a page has words. It embeds the glyphless font of Tesseract (`NOTICE`); every CID shows its one empty glyph, half as wide as the text size. Words are drawn with render mode 3. All words of a line share one size and baseline (the medians of their box heights and bottoms), so that readers keep them in one line; each word has its own `x` and `Tz` so that it spans its box in width. Characters outside the BMP and control characters are dropped.
 - The manifest removes `INTERNET`, `ACCESS_NETWORK_STATE` and the `datatransport` services and receiver that ML Kit brings.
 
+## Glare
+
+- `GlareDetector` works on tiles of the uncorrected analysis rendering (long edge 1024). The paper reference is a robust plane through the flat tiles, started at their median; it does not use the colour fit, whose paper a large spot can become. A tile counts when it is clearly brighter than the reference and low in contrast, or mostly near clipping while the paper is not. Without paper only clipping counts, and only when the surroundings are not clipped. Small groups are dropped, small gaps closed; an area is the bounding box of a group.
+- `SheenReduction` subtracts, inside the mask, what both the dark floor and the brightness of a tile lie above those of the clean tiles around the area, at most 0.25. It runs before the paper white, only with correction on, falls to zero towards the mask border, leaves clipped pixels and never goes below the clean floor.
+- All thresholds are in `GlareThresholds` and untuned.
+
+## Readings and report
+
+- A `PageReading` holds the recognised text (with the number of the OCR block of each line) and the glare areas of one rendering. Its render key names photo, outline, turns, correction, format and `RENDERER_VERSION`; text and glare have their own versions (`OCR_VERSION`, `GLARE_VERSION`). A change to glare detection or sheen reduction also raises `RENDERER_VERSION`, because it changes the pixels.
+- Readings are stored as `reading-<pageId>.json` next to the draft, written only through `ScanSession`, and only while the page exists with that key. They are deleted with their page; a damaged one is ignored.
+- `ReportBuilder` reads only pages without a current reading. A word is uncertain when its box overlaps a glare area or its confidence is below 0.6. The export uses the stored text of a matching reading and recognises the other pages; it does not store readings itself.
+
 ## App
 
-- Two screens, page list and page editor (outline and result). The current screen is state in `ScanViewModel`.
+- Three screens: page list, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
 - A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
 - A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession`, which loads the scan once, and one exporter, which clears old cache files once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
 - One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name. When the `ViewModel` that opened the camera is cleared, the capture can be replaced; its result, if it still arrives, adds its page. The activity keeps the file name in its saved state for that. A capture that was pending at the start of the process counts the same way. Known limit: while another activity waits for the camera, "Take photo" does nothing and shows no message.
@@ -163,5 +176,5 @@ Two activities, after the scan session was shared (same emulator): a page delete
 |---|---|
 | Text-line or neural dewarping | another `PageMap` |
 | PDF import | another source of photo files |
-| Glare mask | original photo plus the same `PageMap` |
+| LLM reading | stored `PageReading`: glare areas, uncertain words, text blocks |
 | OpenRouter | crops of rendered pages; the app must work without a key |

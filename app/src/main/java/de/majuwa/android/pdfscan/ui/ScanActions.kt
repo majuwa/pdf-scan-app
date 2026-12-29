@@ -6,4 +6,5 @@ class ScanActions(
     val addPhotos: () -> Unit,
     val exportPdf: () -> Unit,
     val exportPdfWithoutText: () -> Unit,
+    val shareReport: (String) -> Unit,
 )

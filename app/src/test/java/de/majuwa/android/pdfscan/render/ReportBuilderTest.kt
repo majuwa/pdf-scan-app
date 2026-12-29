@@ -1,0 +1,80 @@
+package de.majuwa.android.pdfscan.render
+
+import de.majuwa.android.pdfscan.draft.Draft
+import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.text.Checked
+import de.majuwa.android.pdfscan.text.GLARE_VERSION
+import de.majuwa.android.pdfscan.text.GlareAreas
+import de.majuwa.android.pdfscan.text.OCR_VERSION
+import de.majuwa.android.pdfscan.text.PageReading
+import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.Recognition
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.IOException
+
+private fun complete(key: String) =
+    PageReading(key, Recognition(OCR_VERSION, PageText()), GlareAreas(GLARE_VERSION, emptyList()))
+
+class ReportBuilderTest {
+    private val draft = Draft(listOf(Page("a"), Page("b"), Page("c")))
+    private val read = mutableListOf<String>()
+    private val stored = mutableListOf<String>()
+
+    private fun builder(
+        known: Map<String, PageReading> = emptyMap(),
+        reading: (Page) -> PageReading = { complete(it.id) },
+        store: (String) -> Unit = { stored += it },
+    ) = ReportBuilder(
+        stored = { page, _ -> known[page.id] },
+        read = { page, _ ->
+            read += page.id
+            reading(page)
+        },
+        store = { id, _ -> store(id) },
+    )
+
+    @Test
+    fun `only pages without a current reading are read`() {
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val partial = complete("b").copy(recognition = null)
+
+        val pages =
+            runBlocking {
+                builder(mapOf("a" to complete("a"), "b" to partial)).build(draft) { page, count ->
+                    progress += page to count
+                }
+            }
+
+        assertEquals(listOf("b", "c"), read)
+        assertEquals(listOf("b", "c"), stored)
+        assertEquals(listOf(1 to 3, 2 to 3, 3 to 3), progress)
+        assertEquals(listOf(1, 2, 3), pages.map { it.number })
+    }
+
+    @Test
+    fun `a page that cannot be read is listed and the others are checked`() {
+        val builder =
+            builder(
+                reading = {
+                    when (it.id) {
+                        "a" -> throw OcrException("busy")
+                        "b" -> throw RenderBusyException()
+                        else -> complete(it.id)
+                    }
+                },
+            )
+
+        val pages = runBlocking { builder.build(draft) { _, _ -> } }
+
+        assertEquals(listOf(Checked.NOTHING, Checked.NOTHING, Checked.ALL), pages.map { it.checked })
+    }
+
+    @Test
+    fun `a reading that cannot be stored still counts`() {
+        val pages = runBlocking { builder(store = { throw IOException("full") }).build(draft) { _, _ -> } }
+
+        assertEquals(List(3) { Checked.ALL }, pages.map { it.checked })
+    }
+}

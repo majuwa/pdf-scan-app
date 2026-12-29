@@ -1,6 +1,7 @@
 package de.majuwa.android.pdfscan
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
                 addPhotos = ::addPhotos,
                 exportPdf = { exportPdf(withText = true) },
                 exportPdfWithoutText = { exportPdf(withText = false) },
+                shareReport = ::shareReport,
             )
         setContent {
             PdfScanTheme {
@@ -65,6 +67,15 @@ class MainActivity : ComponentActivity() {
                 .build()
         try {
             pickPhotos.launch(request)
+        } catch (ignored: ActivityNotFoundException) {
+            viewModel.report(Message.NoPicker)
+        }
+    }
+
+    private fun shareReport(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        try {
+            startActivity(Intent.createChooser(send, null))
         } catch (ignored: ActivityNotFoundException) {
             viewModel.report(Message.NoPicker)
         }

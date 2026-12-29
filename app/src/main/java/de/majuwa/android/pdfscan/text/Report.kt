@@ -1,0 +1,132 @@
+package de.majuwa.android.pdfscan.text
+
+/** A word recognised with less confidence than this is uncertain. Untuned. */
+const val MIN_CONFIDENCE = 0.6f
+
+private const val THIRD = 1.0 / 3
+
+/** Whether a person should check this word. */
+fun Word.isUncertain(glare: List<Box>): Boolean = confidence < MIN_CONFIDENCE || glare.any { it.overlaps(box) }
+
+enum class Vertical { TOP, MIDDLE, BOTTOM }
+
+enum class Horizontal { LEFT, CENTRE, RIGHT }
+
+/** Where on the page an area lies, by its centre. */
+data class Position(
+    val vertical: Vertical,
+    val horizontal: Horizontal,
+) {
+    companion object {
+        fun of(box: Box): Position {
+            val x = (box.left + box.right) / 2
+            val y = (box.top + box.bottom) / 2
+            return Position(
+                Vertical.entries[third(y)],
+                Horizontal.entries[third(x)],
+            )
+        }
+
+        private fun third(value: Double): Int = (value / THIRD).toInt().coerceIn(0, 2)
+    }
+}
+
+/** The uncertain words of one line, with the whole line as context. */
+data class UncertainLine(
+    val line: String,
+    val words: List<String>,
+)
+
+/** What could be checked on a page. */
+enum class Checked {
+    /** Glare and text. */
+    ALL,
+
+    /** Only glare: the text could not be read. */
+    GLARE_ONLY,
+
+    /** The page could not be read at all. */
+    NOTHING,
+}
+
+/** What a person should check on the page [id], number [number] of the scan. */
+data class PageReport(
+    val id: String,
+    val number: Int,
+    val checked: Checked,
+    val areas: List<Position> = emptyList(),
+    val lines: List<UncertainLine> = emptyList(),
+) {
+    companion object {
+        fun of(
+            id: String,
+            number: Int,
+            reading: PageReading?,
+        ): PageReport {
+            val glare = reading?.currentGlare ?: return PageReport(id, number, Checked.NOTHING)
+            val text = reading.currentText
+            val lines =
+                text?.lines.orEmpty().mapNotNull { line ->
+                    val uncertain = line.words.filter { it.isUncertain(glare) }.map { it.text }
+                    uncertain
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { UncertainLine(line.words.joinToString(" ") { it.text }, it) }
+                }
+            val checked = if (text == null) Checked.GLARE_ONLY else Checked.ALL
+            return PageReport(id, number, checked, glare.map(Position::of), lines)
+        }
+    }
+}
+
+/** The words of a report in the language of the reader. */
+interface ReportWords {
+    val title: String
+
+    /** Says that words that were not recognised at all cannot be listed. */
+    val note: String
+
+    val nothingFound: String
+
+    val textUnread: String
+
+    val pageUnread: String
+
+    /** Ends a report that had to be cut. */
+    val shortened: String
+
+    fun page(number: Int): String
+
+    fun area(position: Position): String
+
+    fun line(line: UncertainLine): String
+}
+
+/** The sentences of one page, in the order in which they are shown. */
+fun PageReport.sentences(words: ReportWords): List<String> {
+    if (checked == Checked.NOTHING) return listOf(words.pageUnread)
+    val found = areas.map(words::area) + lines.map(words::line)
+    return when {
+        checked == Checked.GLARE_ONLY -> listOf(words.textUnread) + found
+        found.isEmpty() -> listOf(words.nothingFound)
+        else -> found
+    }
+}
+
+/** A share sheet cannot take texts without limit. */
+private const val MAX_SHARED = 100_000
+
+/** The report as plain text for sharing, at most about [limit] characters. */
+fun reportText(
+    pages: List<PageReport>,
+    words: ReportWords,
+    limit: Int = MAX_SHARED,
+): String {
+    val text = StringBuilder("${words.title}\n${words.note}\n")
+    for (page in pages) {
+        for (line in listOf("", words.page(page.number)) + page.sentences(words)) {
+            if (text.length + line.length > limit) return text.append(words.shortened).append('\n').toString()
+            text.append(line).append('\n')
+        }
+    }
+    return text.toString()
+}
