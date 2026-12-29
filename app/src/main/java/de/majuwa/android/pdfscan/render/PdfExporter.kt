@@ -5,6 +5,7 @@ import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.pdf.PdfWriter
 import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.SetPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,8 @@ class EncodedPage(
     val widthMm: Double,
     val heightMm: Double,
     val text: PageText = PageText(),
+    /** The text of a retyped page, which then takes the place of [text]. */
+    val set: SetPage? = null,
 )
 
 /** The text of page [page] (counted from 1) could not be read, so no file was written. */
@@ -56,6 +59,8 @@ class PdfExporter(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** The text that was read on this rendering of the page before, or null. */
     private val storedText: suspend (Page, PageFormat) -> PageText? = { _, _ -> null },
+    /** The retyped page, or null for a page that is its picture. Not asked in an export without text. */
+    private val retype: suspend (Page, PageFormat) -> EncodedPage? = { _, _ -> null },
 ) {
     /** Removes the files of exports that the system stopped. */
     fun deleteLeftovers() {
@@ -113,10 +118,14 @@ class PdfExporter(
             draft.pages.forEachIndexed { index, page ->
                 coroutineContext.ensureActive()
                 progress(index + 1, draft.pages.size)
-                val known = if (withText) storedText(page, draft.format) else null
+                var known: PageText? = null
                 val encoded =
                     try {
-                        renderPage(page, draft.format, withText && known == null)
+                        val retyped = if (withText) retype(page, draft.format) else null
+                        retyped ?: run {
+                            known = if (withText) storedText(page, draft.format) else null
+                            renderPage(page, draft.format, withText && known == null)
+                        }
                     } catch (e: OcrException) {
                         throw RecognitionException(index + 1, e)
                     }
@@ -127,6 +136,7 @@ class PdfExporter(
                     encoded.widthMm,
                     encoded.heightMm,
                     known ?: encoded.text,
+                    encoded.set,
                 )
             }
             writer.finish()

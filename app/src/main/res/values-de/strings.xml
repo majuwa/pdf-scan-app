@@ -181,4 +181,23 @@
     <string name="scan_delete_unreadable">Die App entfernt diesen Scan mit allen Fotos. Deine Galerie und gespeicherte PDFs bleiben unverändert.</string>
     <string name="message_scan_deleted">Dieser Scan wurde gelöscht.</string>
     <string name="model_elsewhere">Ein anderer Scan wird gerade gelesen.</string>
+    <string name="retype_text">Text neu setzen</string>
+    <string name="retype_outdated">Die Seite hat sich geändert, seit du sie geprüft hast. Schalte das Neusetzen erneut ein.</string>
+    <string name="retype_retyped">Neu gesetzt</string>
+    <string name="retype_original">Original</string>
+    <string name="retype_mark">Neu gesetzte Wörter markieren</string>
+    <string name="retype_counts">Neu gesetzte Wörter: %1$d, als Bild belassen: %2$d</string>
+    <string name="retype_words">Neu gesetzte Wörter</string>
+    <string name="retype_words_hint">Tippe auf ein Wort, um sein Originalbild zurückzuholen, und noch einmal, um es neu zu setzen.</string>
+    <string name="retype_put_back">Bild von %1$s zurückholen</string>
+    <string name="retype_again">%1$s wieder neu setzen</string>
+    <string name="retype_close">Schließen</string>
+    <string name="retype_no_paper">Die Seite bleibt ein Bild: Die Farbkorrektur ist aus oder es wurde kein Papierweiß gefunden.</string>
+    <string name="retype_no_text">Die Seite bleibt ein Bild: Ihr Text konnte nicht gelesen werden.</string>
+    <string name="retype_no_words">Die Seite bleibt ein Bild: Kein Wort kann sicher neu gesetzt werden.</string>
+    <string name="retype_pictures">Die Seite bleibt ein Bild: Bilder bedecken den größten Teil.</string>
+    <string name="retype_export_title">Neu gesetzter Text</string>
+    <string name="retype_export_text">Neu gesetzter Text steht auf diesen Seiten: %1$s. Ein falsches Wort wäre sichtbar. Hast du sie geprüft?</string>
+    <string name="retype_export_confirm">Exportieren</string>
+    <string name="report_retyped">Auf dieser Seite ist Text neu gesetzt: Falsche Wörter sind dort sichtbar. Vergleiche sie mit dem Original.</string>
 </resources>

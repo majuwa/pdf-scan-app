@@ -33,6 +33,8 @@ data class Page(
     val id: String = photo,
     val reduceGlare: Boolean = false,
     val shots: List<Shot> = emptyList(),
+    /** The approval to retype this page, or null. It counts only while its key fits, see [activeRebuild]. */
+    val rebuild: Rebuild? = null,
 ) {
     /** The files of all shots, the first one first. */
     val photos: List<String>
@@ -53,8 +55,9 @@ data class Page(
             // What is stored has to be valid, not only what is shown.
             val halved = shots.map { it.halves(quarterTurns) }
             (
-                copy(outline = first, shots = halved.map { it.first }) to
-                    copy(outline = second, id = newId, shots = halved.map { it.second })
+                // Nobody has seen the halves retyped, so they start as page images.
+                copy(outline = first, shots = halved.map { it.first }, rebuild = null) to
+                    copy(outline = second, id = newId, shots = halved.map { it.second }, rebuild = null)
             ).takeIf { first.isValid() && second.isValid() }
         }
 }
@@ -121,6 +124,6 @@ data class Draft(
 
     companion object {
         /** Version of the stored format. */
-        const val VERSION = 4
+        const val VERSION = 5
     }
 }

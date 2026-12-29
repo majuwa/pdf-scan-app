@@ -1,7 +1,11 @@
 package de.majuwa.android.pdfscan.pdf
 
 import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.Face
 import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.SetLine
+import de.majuwa.android.pdfscan.text.SetPage
+import de.majuwa.android.pdfscan.text.SetWord
 import de.majuwa.android.pdfscan.text.TextLine
 import de.majuwa.android.pdfscan.text.Word
 import org.junit.Assert.assertEquals
@@ -21,6 +25,18 @@ private const val JPEG =
         "KCgoKCgoKCj/wAARCAAYABADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAEG/8QAFRABAQAAAAAAAAAAAAAAAAAAABH/" +
         "xAAWAQEBAQAAAAAAAAAAAAAAAAAHBAb/xAAcEQABBAMBAAAAAAAAAAAAAAAAAgUWU6Gi0dL/2gAMAwEAAhEDEQA/AM8JSoY8415T" +
         "02cvZ7tVeSAE0ET/2Q=="
+
+/** A white JPEG of 8 x 8 pixels. */
+private const val WHITE_JPEG =
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAx" +
+        "NDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy" +
+        "MjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUF" +
+        "BAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVW" +
+        "V1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi" +
+        "4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC" +
+        "AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVm" +
+        "Z2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq" +
+        "8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q=="
 
 private const val TIMEOUT_SECONDS = 30L
 
@@ -165,5 +181,82 @@ class PdfToolsTest {
         assertEquals(report, listOf("595.276 x 841.89", "841.89 x 595.276", "419.528 x 595.276"), sizes.toList())
         val rotations = Regex("Page\\s+\\d+ rot:\\s+(\\d+)").findAll(report).map { it.groupValues[1] }
         assertEquals(report, listOf("0", "0", "0"), rotations.toList())
+    }
+
+    /** A retyped page: "Größe" and "über" are visible, "Bild" between them is not. */
+    private fun retypedDocument(): File {
+        fun word(
+            text: String,
+            left: Double,
+            typed: Boolean,
+        ): SetWord {
+            val word = Word(text, Box(left, 0.085, left + 0.15, 0.105), 1f)
+            val face = Face(0.02, 1.0, 0).takeIf { typed }
+            return SetWord(word, left, 0.1, 0.15, face)
+        }
+        val line = SetLine(listOf(word("Größe", 0.1, true), word("Bild", 0.27, false), word("über", 0.44, true)), 0.02)
+        val invisible =
+            SetLine(listOf(SetWord(Word("Unten", Box(0.1, 0.5, 0.3, 0.52), 1f), 0.1, 0.52, 0.2, null)), 0.02)
+        val file = folder.newFile("retyped.pdf")
+        file.outputStream().use { output ->
+            val writer = PdfWriter(output)
+            val jpeg = Base64.getDecoder().decode(WHITE_JPEG)
+            writer.addPage(jpeg, 8, 8, 210.0, 297.0, set = SetPage(listOf(line, invisible)))
+            writer.finish()
+        }
+        return file
+    }
+
+    @Test
+    fun `a retyped page passes qpdf and gives its words once, in order`() {
+        val file = retypedDocument()
+
+        val report = run("qpdf", "--check", file.path)
+        val text = run("pdftotext", "-enc", "UTF-8", file.path, "-")
+
+        assertTrue(report, !report.contains("warning", ignoreCase = true))
+        assertEquals("Größe Bild über Unten", text.trim().split(Regex("\\s+")).joinToString(" "))
+    }
+
+    @Test
+    fun `the font of retyped words is embedded as a subset with a unicode map`() {
+        val report = run("pdffonts", retypedDocument().path)
+
+        val visible = report.lines().single { it.contains("NotoSans") }
+        assertTrue(
+            report,
+            Regex("^[A-Z]{6}\\+NotoSans-Regular\\s+CID TrueType\\s+Identity-H\\s+yes yes yes").containsMatchIn(visible),
+        )
+    }
+
+    @Test
+    fun `a retyped word starts where it is set, and only visible words draw ink`() {
+        val file = retypedDocument()
+        val bbox = run("pdftotext", "-enc", "UTF-8", "-bbox", file.path, "-")
+        val start = Regex("<word xMin=\"([\\d.]+)\"[^>]*>über<").find(bbox)
+        assertEquals(bbox, 0.44 * 210.0 / 25.4 * 72, checkNotNull(start).groupValues[1].toDouble(), 1.0)
+
+        val image = File(folder.root, "page")
+        run("pdftoppm", "-r", "72", "-gray", "-singlefile", file.path, image.path)
+        val pgm = File(image.path + ".pgm").readBytes()
+        val width = 596
+        val height = 842
+        val pixels = pgm.copyOfRange(pgm.size - width * height, pgm.size)
+
+        fun dark(
+            left: Double,
+            right: Double,
+            top: Double,
+            bottom: Double,
+        ) = ((top * height).toInt() until (bottom * height).toInt()).any { y ->
+            ((left * width).toInt() until (right * width).toInt()).any { x ->
+                pixels[y * width + x].toInt() and 0xFF <
+                    128
+            }
+        }
+        assertTrue(dark(0.1, 0.25, 0.08, 0.11))
+        assertTrue(dark(0.44, 0.59, 0.08, 0.11))
+        assertTrue(!dark(0.27, 0.42, 0.08, 0.11))
+        assertTrue(!dark(0.05, 0.5, 0.49, 0.54))
     }
 }

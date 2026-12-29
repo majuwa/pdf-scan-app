@@ -59,6 +59,7 @@ private class ResourceWords(
     override val glareUnjudged get() = resources.getString(R.string.report_glare_unjudged)
     override val pageUnread get() = resources.getString(R.string.report_page_unread)
     override val shortened get() = resources.getString(R.string.report_shortened)
+    override val retyped get() = resources.getString(R.string.report_retyped)
 
     override fun page(number: Int) = resources.getString(R.string.page_number, number)
 

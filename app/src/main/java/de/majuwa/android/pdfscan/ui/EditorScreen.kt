@@ -47,7 +47,6 @@ import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.draft.removeShot
 import de.majuwa.android.pdfscan.draft.withOutline
-import de.majuwa.android.pdfscan.imaging.CorrectionModel
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.straightened
 
@@ -175,53 +174,8 @@ private fun OutlineActions(
     }
 }
 
-/** The finished page as the PDF will show it, with what the correction did. */
 @Composable
-private fun ResultView(
-    images: PageImages,
-    page: Page,
-    format: PageFormat,
-    modifier: Modifier,
-    update: ((Page) -> Page) -> Unit,
-) {
-    val state by loaded(page to format) { images.preview(page, format) }
-    val shown = state
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-            when (shown) {
-                Loaded.Busy -> {
-                    CircularProgressIndicator(Modifier.size(48.dp))
-                }
-
-                Loaded.Failed -> {
-                    Text(stringResource(R.string.photo_error), textAlign = TextAlign.Center)
-                }
-
-                is Loaded.Done -> {
-                    Image(
-                        shown.value.bitmap,
-                        contentDescription = stringResource(R.string.result_description),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
-        if (shown is Loaded.Done) {
-            val lines =
-                listOf(stringResource(correctionText(shown.value.correction))) +
-                    mergeLines(shown.value.merge, shown.value.glareLeft, page.hasRoomForShot).map { it.text() }
-            lines.forEach {
-                Text(it, modifier = Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center)
-            }
-        }
-        SwitchRow(R.string.correct_colours, page.correction) { on -> update { it.copy(correction = on) } }
-        SwitchRow(R.string.reduce_glare, page.reduceGlare) { on -> update { it.copy(reduceGlare = on) } }
-    }
-}
-
-@Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     label: Int,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
@@ -238,11 +192,3 @@ private fun SwitchRow(
         Switch(checked = checked, onCheckedChange = null)
     }
 }
-
-private fun correctionText(model: CorrectionModel?): Int =
-    when (model) {
-        CorrectionModel.CURVED, CorrectionModel.PLANE -> R.string.correction_uneven
-        CorrectionModel.UNIFORM -> R.string.correction_uniform
-        CorrectionModel.NONE -> R.string.correction_none
-        null -> R.string.correction_off
-    }

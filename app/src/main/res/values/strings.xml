@@ -185,4 +185,23 @@
     <string name="scan_delete_unreadable">The app removes this scan with all its photos. Your gallery and saved PDFs are not changed.</string>
     <string name="message_scan_deleted">This scan was deleted.</string>
     <string name="model_elsewhere">Another scan is being read.</string>
+    <string name="retype_text">Retype text</string>
+    <string name="retype_outdated">The page has changed since you checked it. Switch retyping on again.</string>
+    <string name="retype_retyped">Retyped</string>
+    <string name="retype_original">Original</string>
+    <string name="retype_mark">Mark retyped words</string>
+    <string name="retype_counts">Retyped words: %1$d, kept as picture: %2$d</string>
+    <string name="retype_words">Retyped words</string>
+    <string name="retype_words_hint">Tap a word to put its original picture back, and again to retype it.</string>
+    <string name="retype_put_back">Put the picture of %1$s back</string>
+    <string name="retype_again">Retype %1$s again</string>
+    <string name="retype_close">Close</string>
+    <string name="retype_no_paper">The page stays a picture: colour correction is off or no paper white was found.</string>
+    <string name="retype_no_text">The page stays a picture: its text could not be read.</string>
+    <string name="retype_no_words">The page stays a picture: no word can be retyped with certainty.</string>
+    <string name="retype_pictures">The page stays a picture: pictures cover most of it.</string>
+    <string name="retype_export_title">Retyped text</string>
+    <string name="retype_export_text">Retyped text is on these pages: %1$s. A wrong word would be visible. Did you check them?</string>
+    <string name="retype_export_confirm">Export</string>
+    <string name="report_retyped">Text is retyped on this page: wrong words are visible there. Compare it with the original.</string>
 </resources>

@@ -10,6 +10,7 @@ import de.majuwa.android.pdfscan.llm.OpenRouter
 import de.majuwa.android.pdfscan.llm.ReadingJob
 import de.majuwa.android.pdfscan.llm.UrlTransport
 import de.majuwa.android.pdfscan.render.MlKitOcrEngine
+import de.majuwa.android.pdfscan.render.PageFinisher
 import de.majuwa.android.pdfscan.render.PageRenderer
 import de.majuwa.android.pdfscan.render.PdfExporter
 import de.majuwa.android.pdfscan.render.PhotoDecoder
@@ -80,6 +81,21 @@ internal class SharedScan private constructor(
         id: String,
         session: ScanSession,
     ): OpenScan {
+        val reports =
+            ReportBuilder(
+                stored = session::reading,
+                read = { page, format -> renderer.read(session.photoFile(page.photo), page, format, ocr) },
+                store = session::storeReading,
+                corrected = session::correctedPage,
+            )
+        val finisher =
+            PageFinisher(
+                renderer,
+                ocr,
+                session::photoFile,
+                reading = reports::reading,
+                corrected = session::correctedPage,
+            )
         val exporter =
             PdfExporter(
                 application.cacheDir,
@@ -87,13 +103,7 @@ internal class SharedScan private constructor(
                     renderer.encode(session.photoFile(page.photo), page, format, ocr, withText)
                 },
                 storedText = session::exportText,
-            )
-        val reports =
-            ReportBuilder(
-                stored = session::reading,
-                read = { page, format -> renderer.read(session.photoFile(page.photo), page, format, ocr) },
-                store = session::storeReading,
-                corrected = session::correctedPage,
+                retype = finisher::encode,
             )
         val target =
             ReadingTarget(id, ReadingJob(SessionPages(session, renderer, reports), client)) {
@@ -103,7 +113,13 @@ internal class SharedScan private constructor(
                     .orEmpty()
                     .map { it.id }
             }
-        return OpenScan(session, PageImages(renderer, session::photoFile, thumbnails), exporter, reports, target)
+        return OpenScan(
+            session,
+            PageImages(renderer, session::photoFile, thumbnails, finisher),
+            exporter,
+            reports,
+            target,
+        )
     }
 
     companion object {

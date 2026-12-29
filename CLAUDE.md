@@ -14,10 +14,13 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 
 ## Packages
 Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
-- `imaging`, `pdf`, `draft`, `text`, `llm`: plain Kotlin without Android imports, tested on the JVM.
+- `imaging`, `pdf`, `rebuild`, `draft`, `text`, `llm`: plain Kotlin without Android imports, tested on the JVM.
 - `camera`: the CameraX session, the reader of the preview frames and the tilt sensor. The rules for the live hints are in `imaging`.
 - `render`: decoding, rendering, text recognition (ML Kit), export. `ui`: Compose screens and the `ViewModel`.
 - `settings`: model settings and the API key (Android Keystore).
+
+## Retyped text
+- No printed content may silently disappear: in doubt the original picture stays. A change to a limit in `RebuildThresholds` or to the planner raises `REBUILD_VERSION`.
 
 ## Code
 - Kotlin, Jetpack Compose, Material 3, coroutines. Package `de.majuwa.android.pdfscan`.

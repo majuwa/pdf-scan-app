@@ -124,6 +124,17 @@ private fun AddAndExport(
     actions: ScanActions,
     onReport: () -> Unit,
 ) {
+    var checking by rememberSaveable { mutableStateOf(false) }
+    val retyped = retypedPages(draft)
+    if (checking) {
+        ConfirmDialog(
+            title = stringResource(R.string.retype_export_title),
+            text = stringResource(R.string.retype_export_text, retyped.joinToString(", ")),
+            confirm = stringResource(R.string.retype_export_confirm),
+            onConfirm = actions.exportPdf,
+            onDismiss = { checking = false },
+        )
+    }
     Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = CONTENT_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,7 +150,7 @@ private fun AddAndExport(
                 }
             }
             Button(
-                onClick = actions.exportPdf,
+                onClick = { if (retyped.isEmpty()) actions.exportPdf() else checking = true },
                 enabled = draft.pages.isNotEmpty() && !importing,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.export_pdf)) }

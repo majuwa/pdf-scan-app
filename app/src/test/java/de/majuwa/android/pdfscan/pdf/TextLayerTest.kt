@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.InflaterInputStream
 
@@ -131,6 +132,15 @@ class TextLayerTest {
         for (number in 1 until count) {
             assertTrue(pdf.startsWith("$number 0 obj\n", lines[2 + number].take(10).toInt()))
         }
+    }
+
+    /** The hash of this file as the writer made it before there were retyped pages. */
+    @Test
+    fun `a file without retyped pages is byte for byte as before`() {
+        val pdf = document(PageText(), hello, hello).toByteArray(Charsets.ISO_8859_1)
+        val hash = MessageDigest.getInstance("SHA-256").digest(pdf).joinToString("") { "%02x".format(it) }
+
+        assertEquals("5a7c71409d39e9950b62ef8df16c997d8b4141339e044b67ea05c298a676e4a3", hash)
     }
 
     @Test

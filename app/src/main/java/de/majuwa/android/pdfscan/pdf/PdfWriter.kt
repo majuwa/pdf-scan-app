@@ -1,6 +1,7 @@
 package de.majuwa.android.pdfscan.pdf
 
 import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.SetPage
 import java.io.OutputStream
 
 private const val CATALOG = 1
@@ -11,8 +12,9 @@ private const val POINTS_PER_INCH = 72.0
 private const val MM_PER_INCH = 25.4
 
 /**
- * Writes a PDF with one JPEG per page and an invisible text layer straight to [output], keeping only the object offsets
- * in memory. The caller adds the pages, calls [finish] and closes the stream.
+ * Writes a PDF with one JPEG per page and an invisible text layer, and on retyped pages visible text,
+ * straight to [output], keeping only the object offsets and the used glyphs in memory. The caller adds the
+ * pages, calls [finish] and closes the stream.
  * The file carries no document information, so nothing about the source photos gets in.
  */
 class PdfWriter(
@@ -27,6 +29,10 @@ class PdfWriter(
     /** The font of the text layer, written with the first page that has text. */
     private var font: Int? = null
 
+    /** The font of retyped words: its number, reserved with the first retyped page, and its glyphs. */
+    private var visibleFont: Int? = null
+    private val glyphs = sortedMapOf<Int, Char>()
+
     init {
         write("%PDF-1.7\n")
         // Marks the file as binary for transfer tools.
@@ -37,6 +43,7 @@ class PdfWriter(
      * Adds a page of [widthMm] x [heightMm] that the JPEG fills completely. The bytes are stored
      * as they are; [imageWidth] and [imageHeight] must be the size of the colour JPEG. The words
      * of [text] are placed invisibly over their boxes, so that they can be searched and copied.
+     * With [set] the page is retyped: it holds the whole text, and [text] is not used.
      */
     fun addPage(
         jpeg: ByteArray,
@@ -45,14 +52,13 @@ class PdfWriter(
         widthMm: Double,
         heightMm: Double,
         text: PageText = PageText(),
+        set: SetPage? = null,
     ) {
         check(!finished) { "The file is already finished" }
         require(imageWidth > 0 && imageHeight > 0 && widthMm > 0 && heightMm > 0) { "Empty page" }
         val width = points(widthMm)
         val height = points(heightMm)
-        val words = textOperators(text, width, height)
-        val textFont = if (words.isEmpty()) null else font ?: writeFont()
-
+        val layer = textLayer(text, set, width, height)
         val image = offsets.size + 1
         val content = image + 1
         val page = content + 1
@@ -65,15 +71,44 @@ class PdfWriter(
             jpeg,
         )
         val draw = "q ${number(width)} 0 0 ${number(height)} 0 0 cm /Im0 Do Q"
-        val operators = if (words.isEmpty()) draw else "$draw\n$words"
+        val operators = if (layer.operators.isEmpty()) draw else "$draw\n${layer.operators}"
         stream(content, "", operators.toByteArray(Charsets.US_ASCII))
-        val fonts = textFont?.let { " /Font << /$FONT_NAME $it 0 R >>" }.orEmpty()
         obj(
             page,
             "<< /Type /Page /Parent $PAGE_TREE 0 R /MediaBox [0 0 ${number(width)} ${number(height)}] " +
-                "/Resources << /XObject << /Im0 $image 0 R >>$fonts >> /Contents $content 0 R >>",
+                "/Resources << /XObject << /Im0 $image 0 R >>${layer.fonts} >> /Contents $content 0 R >>",
         )
         pages.add(page)
+    }
+
+    /** The operators of the text of a page, and the entry of its fonts in the resources. */
+    private class Layer(
+        val operators: String,
+        val fonts: String,
+    )
+
+    /** Writes the fonts that the page needs and that are not there yet. */
+    private fun textLayer(
+        text: PageText,
+        set: SetPage?,
+        width: Double,
+        height: Double,
+    ): Layer {
+        val retyped = set?.let { setOperators(it, width, height, TrueTypeFont.visible) }
+        val words = retyped?.operators ?: textOperators(text, width, height)
+        val invisible = retyped?.invisible ?: words.isNotEmpty()
+        val named =
+            listOfNotNull(
+                invisible.takeIf { it }?.let { "/$FONT_NAME ${font ?: writeFont()} 0 R" },
+                retyped?.glyphs?.takeIf { it.isNotEmpty() }?.let { "/$VISIBLE_FONT_NAME ${visibleFont(it)} 0 R" },
+            )
+        return Layer(words, if (named.isEmpty()) "" else " /Font << ${named.joinToString(" ")} >>")
+    }
+
+    /** Notes the glyphs for the font of retyped words and returns its number. */
+    private fun visibleFont(used: Map<Int, Char>): Int {
+        used.forEach { (glyph, char) -> glyphs.putIfAbsent(glyph, char) }
+        return visibleFont ?: reserve(VISIBLE_FONT_OBJECTS).also { visibleFont = it }
     }
 
     /** Writes the objects of the font, once per file, and returns the number of the font. */
@@ -110,11 +145,27 @@ class PdfWriter(
         return type0
     }
 
+    /** Keeps the numbers of [count] objects that are written later and returns the first one. */
+    private fun reserve(count: Int): Int {
+        val first = offsets.size + 1
+        repeat(count) { offsets.add(0L) }
+        return first
+    }
+
+    /** Written at the end, when all used glyphs are known. */
+    private fun writeVisibleFont(first: Int) {
+        visibleFontObjects(first, glyphs, TrueTypeFont.visible).forEachIndexed { index, part ->
+            val data = part.data
+            if (data == null) obj(first + index, part.body) else stream(first + index, part.body, data)
+        }
+    }
+
     /** Writes the page tree and the cross-reference table. A file needs at least one page. */
     fun finish() {
         check(!finished) { "The file is already finished" }
         check(pages.isNotEmpty()) { "No pages" }
         finished = true
+        visibleFont?.let(::writeVisibleFont)
         obj(CATALOG, "<< /Type /Catalog /Pages $PAGE_TREE 0 R >>")
         val kids = pages.joinToString(" ") { "$it 0 R" }
         obj(PAGE_TREE, "<< /Type /Pages /Kids [$kids] /Count ${pages.size} >>")

@@ -14,6 +14,8 @@ data class Corrected(
     val notRead: List<Box>,
     val unplaced: List<String>,
     val illegible: List<Box>,
+    /** For each word of [text], line by line, whether the report lists it. */
+    val listed: List<List<Boolean>> = emptyList(),
 )
 
 /** The recognised text with what the models read put in. */
@@ -59,6 +61,7 @@ fun ModelPage.corrected(): Corrected {
         notRead = results.filter { it.second == null }.map { it.first.region.box },
         unplaced = results.flatMap { it.second?.unplaced.orEmpty() },
         illegible = results.flatMap { it.second?.illegible.orEmpty() },
+        listed = filled.map { (_, words) -> words.map { it.listed } },
     )
 }
 

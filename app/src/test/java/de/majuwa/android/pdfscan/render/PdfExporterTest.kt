@@ -3,7 +3,11 @@ package de.majuwa.android.pdfscan.render
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.Face
 import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.SetLine
+import de.majuwa.android.pdfscan.text.SetPage
+import de.majuwa.android.pdfscan.text.SetWord
 import de.majuwa.android.pdfscan.text.TextLine
 import de.majuwa.android.pdfscan.text.Word
 import kotlinx.coroutines.awaitCancellation
@@ -271,5 +275,66 @@ class PdfExporterTest {
 
         assertFalse(old.exists())
         assertTrue(other.exists())
+    }
+}
+
+class RetypedExportTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private val draft = Draft(pages = listOf(Page("a"), Page("b")))
+    private val word = Word("Hi", Box(0.1, 0.1, 0.2, 0.2), 1f)
+    private val set = SetPage(listOf(SetLine(listOf(SetWord(word, 0.1, 0.2, 0.1, Face(0.05, 1.0, 0))), 0.05)))
+    private val asked = mutableListOf<String>()
+
+    private fun page(set: SetPage? = null) = EncodedPage(ByteArray(3), 10, 14, 210.0, 297.0, set = set)
+
+    private fun exporter(retype: suspend (Page) -> EncodedPage?) =
+        PdfExporter(
+            temporary.root,
+            { page, _, _ ->
+                asked += page.photo
+                page()
+            },
+            retype = { page, _ -> retype(page) },
+        )
+
+    private fun export(
+        exporter: PdfExporter,
+        withText: Boolean = true,
+    ): String {
+        val target = FakeTarget()
+        runBlocking { exporter.export(draft, target, withText) { _, _ -> } }
+        return target.written.toString(Charsets.ISO_8859_1.name())
+    }
+
+    @Test
+    fun `a retyped page takes the place of its picture`() {
+        val pdf = export(exporter { if (it.photo == "a") page(set) else null })
+
+        assertEquals(listOf("b"), asked)
+        assertEquals(1, Regex("/Font << /F1 \\d+ 0 R >>").findAll(pdf).count())
+        assertTrue(pdf.contains("NotoSans-Regular"))
+    }
+
+    @Test
+    fun `an export without text has no retyped text`() {
+        val pdf = export(exporter { page(set) }, withText = false)
+
+        assertEquals(listOf("a", "b"), asked)
+        assertFalse(pdf.contains("/Font"))
+    }
+
+    @Test
+    fun `a retyped page whose text cannot be read gives the known question`() {
+        val target = FakeTarget()
+
+        val error =
+            assertThrows(RecognitionException::class.java) {
+                runBlocking { exporter { throw OcrException("no") }.export(draft, target) { _, _ -> } }
+            }
+
+        assertEquals(1, error.page)
+        assertTrue(target.deleted)
     }
 }

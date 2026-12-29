@@ -35,6 +35,7 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 
 | ID | Check | Pass |
 |---|---|---|
+| B5 | `qpdf --check`, `pdftotext`, `pdffonts` and `pdftoppm` on a retyped page | no error, words once and in order, font embedded as a subset with a Unicode map, ink only for visible words |
 | B1 | `qpdf --check` and `pdfinfo` on a generated three-page file | no error or warning, 3 pages, right sizes |
 | B3 | `pdftotext` and `pdftotext -bbox` on a page with German words | all words in order, each within 1 pt of its box |
 | B4 | merged manifest (JVM) and installed package (device) | of `android.permission.*` only `INTERNET` and `CAMERA`, camera features optional, nothing of `datatransport` |
@@ -113,3 +114,14 @@ For the change `scan-library`, on a device (none of this was run yet; the new de
 | S4 | stop the app during the delete of a large scan | at the next start the scan is complete or gone |
 | S5 | turn on "Don't keep activities"; take a photo with the camera app, pick photos and export from a scan that is not the newest | each lands in or comes from that scan |
 | S6 | list of scans with TalkBack, German and dark mode | rows and buttons are announced with the name of the scan |
+
+For the change `rebuild-mode`, on real pages and a phone (none of this was run yet; the device test was only compiled):
+
+| ID | Check | Pass |
+|---|---|---|
+| R1 | retype real magazine pages; compare every retyped word with the print | no wrong word, or each one found with "Mark retyped words" |
+| R2 | compare each retyped page with its page image, part by part | nothing printed is missing: page numbers, dots, commas, dashes, footnote signs, umlaut dots, thin rules, pale print, bright parts of photos |
+| R3 | pages with serif type, tinted boxes, tables, underlined words, a full-page photo | they stay pictures, at least where retyping would change them |
+| R4 | zoom, tap a word, the word list with TalkBack, German | the word changes back and forth, in the preview and in the PDF |
+| R5 | time and memory of preview and export on a phone | write them down |
+| R6 | search and copy in a PDF viewer | words found where they are, in reading order |

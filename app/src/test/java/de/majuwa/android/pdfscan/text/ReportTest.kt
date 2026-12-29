@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private object Words : ReportWords {
+    override val retyped = "retyped"
     override val title = "Report"
     override val note = "Missing words are not listed."
     override val nothingFound = "Nothing"
@@ -144,5 +145,18 @@ class ReportTest {
             listOf("[Vögel] in die Vögel", "Not read TOP", "Illegible BOTTOM", "Unplaced [Hier]"),
             report.sentences(Words),
         )
+    }
+}
+
+class RetypedReportTest {
+    @Test
+    fun `a retyped page is named also without uncertain words and when it could not be read`() {
+        val glare = GlareAreas(GLARE_VERSION, emptyList())
+        val clean = PageReport.of("id", 1, PageReading("key", Recognition(OCR_VERSION, PageText()), glare))
+        val unread = PageReport.of("id", 1, null)
+
+        assertEquals(listOf("retyped", Words.nothingFound), clean.copy(retyped = true).sentences(Words))
+        assertEquals(listOf(Words.pageUnread, "retyped"), unread.copy(retyped = true).sentences(Words))
+        assertEquals(listOf(Words.nothingFound), clean.sentences(Words))
     }
 }

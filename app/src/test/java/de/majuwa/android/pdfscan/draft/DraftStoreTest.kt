@@ -4,6 +4,7 @@ import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.bendingBy
+import de.majuwa.android.pdfscan.text.Box
 import de.majuwa.android.pdfscan.text.PageReading
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,7 +45,7 @@ class DraftStoreTest {
 
             assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
         }
-        assertTrue(json.readText().contains("\"version\":4"))
+        assertTrue(json.readText().contains("\"version\":5"))
         assertEquals(listOf("draft.json"), files())
     }
 
@@ -201,7 +202,7 @@ class DraftStoreTest {
     fun brokenJsonIsLeftUntouched() = assertKept("{\"version\":1,\"pages\":[")
 
     @Test
-    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":5,\"pages\":[],\"added\":true}")
+    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":6,\"pages\":[],\"added\":true}")
 
     @Test
     fun missingVersionIsLeftUntouched() = assertKept("{\"pages\":[]}")
@@ -249,6 +250,20 @@ class DraftStoreTest {
     fun `name and creation time survive a restart`() {
         val draft = Draft(name = "Rhinluch", created = 1_700_000_000_000)
 
+        loadedStore().save(draft)
+
+        assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
+    }
+
+    @Test
+    fun `a draft of version 4 loads without retyping, and the approval is stored`() {
+        photo("a")
+        json.writeText("{\"version\":4,\"name\":\"n\",\"pages\":[{\"photo\":\"a\"}]}")
+
+        assertEquals(LoadResult.Loaded(Draft(pages = listOf(Page("a")), name = "n")), DraftStore(folder).load())
+
+        val approval = Rebuild("key", listOf(Box(0.1, 0.1, 0.2, 0.2)))
+        val draft = Draft(pages = listOf(Page("a", rebuild = approval)))
         loadedStore().save(draft)
 
         assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())

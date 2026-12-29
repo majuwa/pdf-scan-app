@@ -65,6 +65,8 @@ data class PageReport(
     val illegible: List<Position> = emptyList(),
     /** Words that a model gave and that are not in the text. */
     val unplaced: List<String> = emptyList(),
+    /** Whether the page is to be retyped, so that a wrong word is visible. */
+    val retyped: Boolean = false,
 ) {
     companion object {
         /** [model] is the text after models read the page; it replaces the recognised one. */
@@ -143,11 +145,15 @@ interface ReportWords {
     fun illegible(position: Position): String
 
     fun unplaced(words: List<String>): String
+
+    /** Says that the page holds retyped text that has to be compared with the original. */
+    val retyped: String
 }
 
 /** The sentences of one page, in the order in which they are shown. */
 fun PageReport.sentences(words: ReportWords): List<String> {
-    if (checked == Checked.NOTHING) return listOf(words.pageUnread)
+    val typed = listOfNotNull(words.retyped.takeIf { retyped })
+    if (checked == Checked.NOTHING) return listOf(words.pageUnread) + typed
     val notes =
         listOfNotNull(
             words.textUnread.takeIf { checked == Checked.GLARE_ONLY },
@@ -158,7 +164,7 @@ fun PageReport.sentences(words: ReportWords): List<String> {
             illegible.map(words::illegible) +
             listOfNotNull(unplaced.takeIf { it.isNotEmpty() }?.let(words::unplaced))
     val found = notes + areas.map(words::area) + lines.map(words::line) + model
-    return found.ifEmpty { listOf(words.nothingFound) }
+    return typed + found.ifEmpty { listOf(words.nothingFound) }
 }
 
 /** A share sheet cannot take texts without limit. */

@@ -2,6 +2,7 @@ package de.majuwa.android.pdfscan.render
 
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.draft.activeRebuild
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.llm.Corrected
 import de.majuwa.android.pdfscan.text.PageReading
@@ -27,7 +28,8 @@ class ReportBuilder(
             currentCoroutineContext().ensureActive()
             progress(index + 1, draft.pages.size)
             val reading = reading(page, draft.format)
-            PageReport.of(page.id, index + 1, reading, corrected(page, draft.format))
+            val report = PageReport.of(page.id, index + 1, reading, corrected(page, draft.format))
+            report.copy(retyped = page.activeRebuild(draft.format) != null)
         }
 
     /** The stored reading of [page], else a new one; null when the page cannot be read. */

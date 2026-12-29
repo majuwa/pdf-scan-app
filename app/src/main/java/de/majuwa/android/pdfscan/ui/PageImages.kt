@@ -7,8 +7,15 @@ import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.imaging.CorrectionModel
 import de.majuwa.android.pdfscan.imaging.MergeSummary
 import de.majuwa.android.pdfscan.imaging.PageFormat
+import de.majuwa.android.pdfscan.rebuild.Fallback
+import de.majuwa.android.pdfscan.rebuild.RebuildResult
+import de.majuwa.android.pdfscan.render.PageFinisher
 import de.majuwa.android.pdfscan.render.PageRenderer
 import de.majuwa.android.pdfscan.render.RenderBusyException
+import de.majuwa.android.pdfscan.render.drawRetyped
+import de.majuwa.android.pdfscan.render.scaledDown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
@@ -28,6 +35,21 @@ class PageImage(
     val glareLeft: Boolean = false,
 )
 
+/** The preview of a page with retyping switched on. */
+sealed interface RetypedImage {
+    /** It stays the page image. */
+    data class Fallen(
+        val reason: Fallback,
+    ) : RetypedImage
+
+    data class Typed(
+        val bitmap: ImageBitmap,
+        val words: List<List<PreviewWord>>,
+        val retyped: Int,
+        val pictured: Int,
+    ) : RetypedImage
+}
+
 /** The thumbnails of all scans. Photo names are unique, so pages of two scans never share one. */
 class ThumbnailCache : LruCache<Pair<Page, PageFormat>, PageImage>(CACHE_BYTES) {
     override fun sizeOf(
@@ -44,6 +66,7 @@ class PageImages(
     private val renderer: PageRenderer,
     private val photoFile: (String) -> File,
     private val thumbnails: ThumbnailCache = ThumbnailCache(),
+    private val finisher: PageFinisher? = null,
 ) {
     fun cachedThumbnail(
         page: Page,
@@ -61,6 +84,38 @@ class PageImages(
         page: Page,
         format: PageFormat,
     ): PageImage? = render(page, format, PREVIEW_EDGE)
+
+    /** The page retyped as the export writes it. */
+    suspend fun retyped(
+        page: Page,
+        format: PageFormat,
+    ): RetypedImage? {
+        val finisher = finisher ?: return null
+        return orNull {
+            val finished = finisher.finish(page, format)
+            val bitmap = finished.rendered.bitmap
+            when (val result = finished.result) {
+                is RebuildResult.PageImage -> {
+                    bitmap.recycle()
+                    RetypedImage.Fallen(result.reason)
+                }
+
+                is RebuildResult.Retyped -> {
+                    val drawn =
+                        withContext(Dispatchers.Default) {
+                            drawRetyped(bitmap, result.set)
+                            scaledDown(bitmap, PREVIEW_EDGE)
+                        }
+                    RetypedImage.Typed(
+                        drawn.asImageBitmap(),
+                        previewWords(result.set, page.rebuild?.keep.orEmpty()),
+                        result.retyped,
+                        result.pictured,
+                    )
+                }
+            }
+        }
+    }
 
     /** The upright photo without outline or correction. */
     suspend fun photo(name: String): ImageBitmap? =
