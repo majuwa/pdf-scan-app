@@ -34,7 +34,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val actions = ScanActions(takePhoto = ::takePhoto, addPhotos = ::addPhotos, exportPdf = ::exportPdf)
+        val actions =
+            ScanActions(
+                takePhoto = ::takePhoto,
+                addPhotos = ::addPhotos,
+                exportPdf = { exportPdf(withText = true) },
+                exportPdfWithoutText = { exportPdf(withText = false) },
+            )
         setContent {
             PdfScanTheme {
                 ScanApp(viewModel, actions)
@@ -64,7 +70,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun exportPdf() {
+    private fun exportPdf(withText: Boolean) {
+        viewModel.prepareExport(withText)
         try {
             createPdf.launch(getString(R.string.export_file_name, LocalDate.now().toString()))
         } catch (ignored: ActivityNotFoundException) {

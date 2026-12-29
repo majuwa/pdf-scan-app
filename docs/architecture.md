@@ -9,14 +9,15 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 | Package | Task | Android imports |
 |---|---|---|
 | `imaging` | outline, page formats, mapping, resampling, paper white | no |
-| `pdf` | streaming PDF writer | no |
+| `text` | recognised words and their places on the page | no |
+| `pdf` | streaming PDF writer with invisible text layer | no |
 | `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
-| `render` | decode photo, render page, encode JPEG, export | yes |
+| `render` | decode photo, render page, encode JPEG, recognise text, export | yes |
 | `ui` | theme, page list, page editor, `ViewModel` | yes |
 
 `MainActivity` owns the calls to other apps: camera, photo picker and file dialog.
 
-`imaging`, `pdf` and `draft` do not depend on other packages, except that `draft` uses the value types from `imaging`. `PdfExporter` in `render` has no Android imports and is tested on the JVM too. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
+`imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging` and `pdf` those from `text`. `PdfExporter` in `render` has no Android imports and is tested on the JVM too. `OcrSlot` in `render` has none either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
@@ -29,7 +30,9 @@ camera app / photo picker
   -> PageMap: output page -> photo          (4 corners now, curved later)
   -> resample in bands to the page format   (at most 300 dpi and 12 MP, no upscaling)
   -> paper white: curved / plane / uniform / none
-  -> JPEG -> PDF writer -> file chosen by the user
+  -> JPEG
+  -> text recognition on the same pixels (ML Kit, export only)
+  -> PDF writer: image + invisible words -> file chosen by the user
 ```
 
 Preview and export use the same renderer at different sizes. The paper white always comes from its own small rendering, so both get the same colours.
@@ -44,6 +47,15 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
 - Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
 - The app does not declare the `CAMERA` permission. Otherwise the camera intent fails until it is granted.
+
+## Text layer
+
+- `OcrEngine.read` takes the rendered bitmap over. An ML Kit task cannot be cancelled, so `OcrSlot` keeps the slot and the bitmap until the task's completion listener runs, also after a timeout (60 s) or a cancel. No further recognition starts before that, and the next export waits for it before it renders a page.
+- Recognition runs outside the render gate, so previews are not blocked by it.
+- The page is encoded as JPEG before recognition starts, because recognition ends with the bitmap recycled. Both see the same uncompressed pixels.
+- A failure is a `RecognitionException` with the page number; no file is written. The user may export again without text and chooses the location again, because the empty document of the failed export is deleted.
+- The PDF has one Type0 font per file (`Identity-H`, CIDFontType2), written only when a page has words. It embeds the glyphless font of Tesseract (`NOTICE`); every CID shows its one empty glyph, half as wide as the text size. Words are drawn with render mode 3, the baseline at the bottom of their box and `Tz` set so that they span it. Characters outside the BMP and control characters are dropped.
+- The manifest removes `INTERNET`, `ACCESS_NETWORK_STATE` and the `datatransport` services and receiver that ML Kit brings.
 
 ## App
 
@@ -142,5 +154,4 @@ Two activities, after the scan session was shared (same emulator): a page delete
 | Dewarping | another `PageMap` |
 | PDF import | another source of photo files |
 | Glare mask | original photo plus the same `PageMap` |
-| OCR | reads the rendered page, adds invisible text in the PDF writer |
 | OpenRouter | crops of rendered pages; the app must work without a key |

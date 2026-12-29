@@ -54,6 +54,10 @@
     <string name="export_title">Exporting PDF</string>
     <string name="export_page">Page %1$d of %2$d</string>
 
+    <string name="unread_title">Text could not be read</string>
+    <string name="unread_text">Recognition failed on page %1$d. No PDF was written. You can export without text; the PDF cannot be searched then.</string>
+    <string name="unread_confirm">Export without text</string>
+
     <string name="message_photo_unreadable">The photo could not be read.</string>
     <string name="message_no_camera">No app on this device can take a photo. You can still add photos.</string>
     <string name="message_no_picker">No app on this device can open this.</string>

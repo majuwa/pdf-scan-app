@@ -50,6 +50,16 @@ fun ScanApp(
         }
     }
     export?.let { ExportDialog(it, viewModel::cancelExport) }
+    val unreadPage by viewModel.unreadPage.collectAsStateWithLifecycle()
+    unreadPage?.let {
+        ConfirmDialog(
+            title = stringResource(R.string.unread_title),
+            text = stringResource(R.string.unread_text, it),
+            confirm = stringResource(R.string.unread_confirm),
+            onConfirm = actions.exportPdfWithoutText,
+            onDismiss = viewModel::unreadPageShown,
+        )
+    }
     Messages(viewModel, snackbar)
 }
 

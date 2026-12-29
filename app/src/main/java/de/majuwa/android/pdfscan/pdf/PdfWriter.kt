@@ -1,16 +1,17 @@
 package de.majuwa.android.pdfscan.pdf
 
+import de.majuwa.android.pdfscan.text.PageText
 import java.io.OutputStream
-import java.util.Locale
 
 private const val CATALOG = 1
 private const val PAGE_TREE = 2
 private const val OBJECTS_PER_PAGE = 3
+private const val FONT_OBJECTS = 6
 private const val POINTS_PER_INCH = 72.0
 private const val MM_PER_INCH = 25.4
 
 /**
- * Writes a PDF with one JPEG per page straight to [output], keeping only the object offsets
+ * Writes a PDF with one JPEG per page and an invisible text layer straight to [output], keeping only the object offsets
  * in memory. The caller adds the pages, calls [finish] and closes the stream.
  * The file carries no document information, so nothing about the source photos gets in.
  */
@@ -23,6 +24,9 @@ class PdfWriter(
     private var position = 0L
     private var finished = false
 
+    /** The font of the text layer, written with the first page that has text. */
+    private var font: Int? = null
+
     init {
         write("%PDF-1.7\n")
         // Marks the file as binary for transfer tools.
@@ -31,7 +35,8 @@ class PdfWriter(
 
     /**
      * Adds a page of [widthMm] x [heightMm] that the JPEG fills completely. The bytes are stored
-     * as they are; [imageWidth] and [imageHeight] must be the size of the colour JPEG.
+     * as they are; [imageWidth] and [imageHeight] must be the size of the colour JPEG. The words
+     * of [text] are placed invisibly over their boxes, so that they can be searched and copied.
      */
     fun addPage(
         jpeg: ByteArray,
@@ -39,9 +44,15 @@ class PdfWriter(
         imageHeight: Int,
         widthMm: Double,
         heightMm: Double,
+        text: PageText = PageText(),
     ) {
         check(!finished) { "The file is already finished" }
         require(imageWidth > 0 && imageHeight > 0 && widthMm > 0 && heightMm > 0) { "Empty page" }
+        val width = points(widthMm)
+        val height = points(heightMm)
+        val words = textOperators(text, width, height)
+        val textFont = if (words.isEmpty()) null else font ?: writeFont()
+
         val image = offsets.size + 1
         val content = image + 1
         val page = content + 1
@@ -53,15 +64,50 @@ class PdfWriter(
                 "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
             jpeg,
         )
-        val width = points(widthMm)
-        val height = points(heightMm)
-        stream(content, "", "q $width 0 0 $height 0 0 cm /Im0 Do Q".toByteArray(Charsets.US_ASCII))
+        val draw = "q ${number(width)} 0 0 ${number(height)} 0 0 cm /Im0 Do Q"
+        val operators = if (words.isEmpty()) draw else "$draw\n$words"
+        stream(content, "", operators.toByteArray(Charsets.US_ASCII))
+        val fonts = textFont?.let { " /Font << /$FONT_NAME $it 0 R >>" }.orEmpty()
         obj(
             page,
-            "<< /Type /Page /Parent $PAGE_TREE 0 R /MediaBox [0 0 $width $height] " +
-                "/Resources << /XObject << /Im0 $image 0 R >> >> /Contents $content 0 R >>",
+            "<< /Type /Page /Parent $PAGE_TREE 0 R /MediaBox [0 0 ${number(width)} ${number(height)}] " +
+                "/Resources << /XObject << /Im0 $image 0 R >>$fonts >> /Contents $content 0 R >>",
         )
         pages.add(page)
+    }
+
+    /** Writes the objects of the font, once per file, and returns the number of the font. */
+    private fun writeFont(): Int {
+        val type0 = offsets.size + 1
+        val cidFont = type0 + 1
+        val descriptor = cidFont + 1
+        val file = descriptor + 1
+        val glyphs = file + 1
+        val unicode = glyphs + 1
+        repeat(FONT_OBJECTS) { offsets.add(0L) }
+
+        obj(
+            type0,
+            "<< /Type /Font /Subtype /Type0 /BaseFont /GlyphLessFont /Encoding /Identity-H " +
+                "/DescendantFonts [$cidFont 0 R] /ToUnicode $unicode 0 R >>",
+        )
+        obj(
+            cidFont,
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /GlyphLessFont " +
+                "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> " +
+                "/FontDescriptor $descriptor 0 R /DW $GLYPH_WIDTH /CIDToGIDMap $glyphs 0 R >>",
+        )
+        obj(
+            descriptor,
+            "<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 5 /FontBBox [0 0 $GLYPH_WIDTH 1000] " +
+                "/ItalicAngle 0 /Ascent 1000 /Descent -1 /CapHeight 1000 /StemV 80 /FontFile2 $file 0 R >>",
+        )
+        val program = glyphlessFont()
+        stream(file, "/Length1 ${program.size}", program)
+        stream(glyphs, "/Filter /FlateDecode", cidToGidMap())
+        stream(unicode, "", toUnicodeMap().toByteArray(Charsets.US_ASCII))
+        font = type0
+        return type0
     }
 
     /** Writes the page tree and the cross-reference table. A file needs at least one page. */
@@ -81,7 +127,7 @@ class PdfWriter(
         output.flush()
     }
 
-    private fun points(mm: Double): String = String.format(Locale.ROOT, "%.4f", mm / MM_PER_INCH * POINTS_PER_INCH)
+    private fun points(mm: Double): Double = mm / MM_PER_INCH * POINTS_PER_INCH
 
     private fun obj(
         number: Int,
