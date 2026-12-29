@@ -122,7 +122,7 @@ private fun AddAndExport(
     Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = CONTENT_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = actions.takePhoto, enabled = !importing, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(onClick = actions.openCamera, enabled = !importing, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.take_photo), textAlign = TextAlign.Center)
                 }
                 FilledTonalButton(onClick = actions.addPhotos, enabled = !importing, modifier = Modifier.weight(1f)) {

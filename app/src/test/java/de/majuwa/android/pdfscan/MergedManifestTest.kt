@@ -20,18 +20,48 @@ class MergedManifestTest {
         return List(elements.length) { (elements.item(it) as Element).getAttribute("android:name") }
     }
 
-    @Test
-    fun `the app asks for the internet and nothing else`() {
-        val permissions = names("uses-permission")
+    private fun elements(tag: String): List<Element> {
+        val elements = manifest.getElementsByTagName(tag)
+        return List(elements.length) { elements.item(it) as Element }
+    }
 
-        assertEquals(listOf("android.permission.INTERNET"), permissions.filter { it.startsWith("android.permission.") })
+    private fun components() = listOf("service", "receiver", "provider", "activity").flatMap { elements(it) }
+
+    @Test
+    fun `the app asks for the internet and the camera and nothing else`() {
+        val permissions = names("uses-permission").filter { it.startsWith("android.permission.") }
+
+        assertEquals(setOf("android.permission.INTERNET", "android.permission.CAMERA"), permissions.toSet())
+    }
+
+    @Test
+    fun `no camera is required to install the app`() {
+        val features =
+            elements("uses-feature")
+                .filter { it.getAttribute("android:name").startsWith("android.hardware.camera") }
+                .associate { it.getAttribute("android:name") to it.getAttribute("android:required") }
+
+        assertEquals(
+            mapOf("android.hardware.camera" to "false", "android.hardware.camera.autofocus" to "false"),
+            features,
+        )
+    }
+
+    @Test
+    fun `the camera library brings one disabled service and nothing else`() {
+        val brought = components().filter { "androidx.camera" in it.getAttribute("android:name") }
+
+        assertEquals(
+            listOf("androidx.camera.core.impl.MetadataHolderService" to "false"),
+            brought.map { it.getAttribute("android:name") to it.getAttribute("android:enabled") },
+        )
     }
 
     @Test
     fun `nothing of the usage reporting is left`() {
-        val components = listOf("service", "receiver", "provider", "activity").flatMap { names(it) }
+        val names = components().map { it.getAttribute("android:name") }
 
-        assertEquals(emptyList<String>(), components.filter { "datatransport" in it })
+        assertEquals(emptyList<String>(), names.filter { "datatransport" in it })
         // Without a registered backend the reporting has nowhere to send to, although there is a network.
         assertEquals(emptyList<String>(), names("meta-data").filter { it.startsWith("backend:") })
     }

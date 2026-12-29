@@ -46,6 +46,15 @@ class CaptureTest {
     }
 
     @Test
+    fun `without the camera permission the capture is given up and can be tried again`() {
+        val opened = runBlocking { session.capture { throw SecurityException() } }
+
+        assertFalse(opened)
+        assertNull(runBlocking { session.draft() }?.pendingCapture)
+        assertTrue(runBlocking { session.prepareCapture() } != null)
+    }
+
+    @Test
     fun `without a camera app a cancelled caller does not keep the button blocked`() {
         // A lane of its own, so that the cancelled caller cannot continue on it.
         val lane = Executors.newSingleThreadExecutor().asCoroutineDispatcher()

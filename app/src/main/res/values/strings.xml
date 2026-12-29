@@ -57,6 +57,18 @@
     <string name="correction_off">Correction is off</string>
     <string name="photo_error">This photo cannot be shown.</string>
 
+    <string name="camera_shutter">Take photo</string>
+    <string name="camera_app">Camera app</string>
+    <string name="hint_blur">Blurred. Hold the phone still or tap to focus.</string>
+    <string name="hint_glare">Glare on the page. Move the light or the phone.</string>
+    <string name="hint_tilt">Hold the phone parallel to the page.</string>
+    <string name="camera_needed">To take photos in the app, it needs the camera. Photos stay on your phone.</string>
+    <string name="camera_allow">Allow camera</string>
+    <string name="camera_settings">Open app settings</string>
+    <string name="camera_open_app">Open camera app</string>
+    <string name="camera_open_app_note">Then add the photo with \"Add photos\".</string>
+    <string name="camera_unavailable">The camera cannot be opened. Another app may be using it.</string>
+
     <string name="export_file_name">Scan %1$s.pdf</string>
     <string name="export_title">Exporting PDF</string>
     <string name="export_page">Page %1$d of %2$d</string>
@@ -66,7 +78,8 @@
     <string name="unread_confirm">Export without text</string>
 
     <string name="message_photo_unreadable">The photo could not be read.</string>
-    <string name="message_no_camera">No app on this device can take a photo. You can still add photos.</string>
+    <string name="message_no_camera">This device has no usable camera. You can still add photos.</string>
+    <string name="message_capture_failed">The photo could not be taken. Try again.</string>
     <string name="message_no_picker">No app on this device can open this.</string>
     <string name="message_save_failed">The scan could not be saved. Check the free storage.</string>
     <string name="message_exported">PDF saved</string>

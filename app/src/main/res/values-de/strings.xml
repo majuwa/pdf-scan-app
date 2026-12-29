@@ -53,6 +53,18 @@
     <string name="correction_off">Korrektur ist aus</string>
     <string name="photo_error">Dieses Foto kann nicht angezeigt werden.</string>
 
+    <string name="camera_shutter">Foto aufnehmen</string>
+    <string name="camera_app">Kamera-App</string>
+    <string name="hint_blur">Unscharf. Halte das Handy ruhig oder tippe zum Scharfstellen.</string>
+    <string name="hint_glare">Spiegelung auf der Seite. Bewege das Licht oder das Handy.</string>
+    <string name="hint_tilt">Halte das Handy parallel zur Seite.</string>
+    <string name="camera_needed">Um in der App Fotos aufzunehmen, braucht sie die Kamera. Die Fotos bleiben auf deinem Handy.</string>
+    <string name="camera_allow">Kamera erlauben</string>
+    <string name="camera_settings">App-Einstellungen öffnen</string>
+    <string name="camera_open_app">Kamera-App öffnen</string>
+    <string name="camera_open_app_note">Füge das Foto danach mit „Fotos hinzufügen“ hinzu.</string>
+    <string name="camera_unavailable">Die Kamera lässt sich nicht öffnen. Vielleicht nutzt sie gerade eine andere App.</string>
+
     <string name="export_file_name">Scan %1$s.pdf</string>
     <string name="export_title">PDF wird exportiert</string>
     <string name="export_page">Seite %1$d von %2$d</string>
@@ -62,7 +74,8 @@
     <string name="unread_confirm">Ohne Text exportieren</string>
 
     <string name="message_photo_unreadable">Das Foto konnte nicht gelesen werden.</string>
-    <string name="message_no_camera">Keine App auf diesem Gerät kann Fotos aufnehmen. Du kannst weiterhin Fotos hinzufügen.</string>
+    <string name="message_no_camera">Dieses Gerät hat keine nutzbare Kamera. Du kannst weiterhin Fotos hinzufügen.</string>
+    <string name="message_capture_failed">Das Foto konnte nicht aufgenommen werden. Versuche es noch einmal.</string>
     <string name="message_no_picker">Keine App auf diesem Gerät kann das öffnen.</string>
     <string name="message_save_failed">Der Scan konnte nicht gespeichert werden. Prüfe den freien Speicher.</string>
     <string name="message_exported">PDF gespeichert</string>

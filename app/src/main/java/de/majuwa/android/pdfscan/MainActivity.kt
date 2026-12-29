@@ -1,8 +1,13 @@
 package de.majuwa.android.pdfscan
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +21,7 @@ import de.majuwa.android.pdfscan.ui.PdfScanTheme
 import de.majuwa.android.pdfscan.ui.ScanActions
 import de.majuwa.android.pdfscan.ui.ScanApp
 import de.majuwa.android.pdfscan.ui.ScanViewModel
+import de.majuwa.android.pdfscan.ui.Screen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -27,6 +33,10 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.TakePicture()) { viewModel.captureFinished(it) }
     private val pickPhotos =
         registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { viewModel.importPhotos(it) }
+    private val requestCamera =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            viewModel.camera.answered(it, shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+        }
     private val createPdf =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
             it?.let(viewModel::export)
@@ -37,7 +47,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val actions =
             ScanActions(
-                takePhoto = ::takePhoto,
+                openCamera = ::openCamera,
+                takeWithCameraApp = ::takeWithCameraApp,
+                openCameraApp = ::openCameraApp,
+                openAppSettings = ::openAppSettings,
                 addPhotos = ::addPhotos,
                 exportPdf = { exportPdf(withText = true) },
                 exportPdfWithoutText = { exportPdf(withText = false) },
@@ -50,11 +63,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun takePhoto() {
+    override fun onResume() {
+        super.onResume()
+        // The permission may have changed in the settings.
+        viewModel.camera.checked(cameraGranted())
+    }
+
+    private fun cameraGranted(): Boolean =
+        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    /** Shows the camera screen, and asks for the permission when it is missing. */
+    private fun openCamera() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            viewModel.report(Message.NoCamera)
+            return
+        }
+        viewModel.show(Screen.Camera())
+        val granted = cameraGranted()
+        viewModel.camera.checked(granted)
+        if (!granted) requestCamera.launch(Manifest.permission.CAMERA)
+    }
+
+    /** The camera app returns its photo to the app. Only possible with the permission. */
+    private fun takeWithCameraApp() {
         lifecycleScope.launch {
             viewModel.takePhoto {
                 takePicture.launch(FileProvider.getUriForFile(this@MainActivity, "$packageName.photos", it))
             }
+        }
+    }
+
+    /** Only opens the camera app; without the permission Android refuses to let it return a photo. */
+    private fun openCameraApp() {
+        try {
+            startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+        } catch (ignored: ActivityNotFoundException) {
+            viewModel.report(Message.NoCamera)
+        } catch (ignored: SecurityException) {
+            viewModel.report(Message.NoCamera)
+        }
+    }
+
+    private fun openAppSettings() {
+        val details = Uri.fromParts("package", packageName, null)
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, details))
+        } catch (ignored: ActivityNotFoundException) {
+            viewModel.report(Message.NoPicker)
         }
     }
 

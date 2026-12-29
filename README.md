@@ -5,7 +5,8 @@ Turns camera photos or imported scans of magazine and book pages into a clean, s
 Status: first version. Tested on an emulator with generated pages and with real magazine pages, on which not all colour checks are met. Checks on a phone are still open.
 
 ## Features
-- Take page photos with the phone's camera app, or add existing photos.
+- Take page photos with the camera inside the app, or with the phone's camera app, or add existing photos.
+- While the camera is open, one hint at a time says when the picture is blurred, glare is visible or the phone is tilted. A hint never blocks the shutter.
 - The outline of a new page is suggested when a light page lies completely on a darker, plain surface; curved top and bottom edges are traced too.
 - Correct the four corners, follow a curved page with the handle in the middle of the top and bottom edge (the page is flattened), split a double page into two pages, and turn pages in 90° steps. A strip of 0.4% at each side of the outline is left out, so that the table around the page does not show.
 - Straighten to A4, A5, US Letter or a custom size (50 to 500 mm per side), one format per scan.
@@ -16,16 +17,20 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Review report: per page the areas under glare and the words that are uncertain (under glare or recognised with low confidence), with their line. It can be shared as plain text.
 - "Reduce glare" lowers mild sheen inside a glare area. It is off until you switch it on for a page. Nothing is filled in.
 - Optional "Read with AI" in the review report: difficult areas (uncertain lines and glare) are read by a model through OpenRouter with your own API key. You see how many areas are uploaded and agree before the first upload. Two readings, a decision rule, stronger models where they disagree; the PDF uses the result and the report lists what to check. Finished answers are stored and not paid for twice; a run sends at most 40 requests. Strict privacy demands providers without data retention and leaves Opus out.
-- Runs on the device unless you start a reading, asks for no permission, in English and German. Needs Android 15 or newer.
+- Runs on the device unless you start a reading, asks only for the camera, and only when you open it, in English and German. Needs Android 15 or newer.
 
 ## Limits
+- The camera hints are untuned and see a reduced preview picture: a calm preview does not prove a sharp photo. Washed-out areas below clipping are not found. The camera takes one photo at a time, without flash, zoom or automatic shutter.
+- Without the camera permission the camera app can be opened, but its photo does not come back to the app; add it with "Add photos". This is because Android refuses the camera app's answer to an app that declares the permission and does not hold it.
+- If auto-rotate is locked, a page photographed sideways has to be turned by hand.
+- The camera was not tried on a phone.
 - The suggested outline was tested on generated pictures only, not on real photos. No suggestion is made for dark pages, busy or colourful surfaces, a page that covers less than half of the photo or reaches its edge, a page with a dark or coloured part at its border (also a spread with a photo on one side) or curved left and right edges; then set the outline by hand. A plain double page is suggested as one outline. A large light box on a dull, dark page that fills the photo can still be taken for the page, and a part of a page in the colour of the surface is cut off.
 - Curves are flattened from the top and bottom edge only; text lines are not analysed.
 - Glare detection was tested on generated pictures only and its thresholds are untuned. Bright printed areas, such as white boxes on tinted paper, can be listed as glare. "Reduce glare" leaves sharply bounded areas and areas without raised print alone, but can still darken a printed area that looks like sheen; check the result. It does little on paper near white, where it fades out before clipping. Washed-out areas that are not brighter than the paper are missed; on very bright paper the report says that glare could not be judged. Destroyed areas stay as they are.
 - The report cannot list words that were not recognised at all, only the glare area over them. Words cannot be edited.
 - Reading with a model was tested against a fake service only: real cost, accuracy, whether the privacy settings still route to each model and whether the model names are right are unverified. Cancelling or a lost connection can still cost the request that was on its way, and that area is asked again on the next run. It stops when the app process is stopped. At most 12 areas and 60 % of a page are uploaded; the rest is listed. A refusal or an answer that the recognition hardly confirms is not used; a remark that the app does not recognise as one can still get into the text. Where the model reads lines that were not recognised, their place on the page is a guess. Where glare covers a picture, a model may answer with text that is not on the page; it is listed with the glare words, so check the report.
 - Recognised text cannot be checked or edited, and can hold errors. Only Latin script is read. Text that does not run horizontally on the page is placed poorly.
-- The bundled recognition model makes the release APK about 33 MB (all three ABIs; 32-bit x86 is not supported).
+- The bundled recognition model makes the release APK about 36 MB (all three ABIs; 32-bit x86 is not supported).
 - One scan at a time. No PDF import.
 - Pages have at most 300 dpi and 12 megapixels and are never upscaled. Very large photos are reduced while decoding.
 - A large bright area without structure, such as sky, can be taken for paper. Switch the correction off for that page.
@@ -51,7 +56,7 @@ CI also builds the release variant and checks that R8 kept the constructors of t
 `connectedDebugAndroidTest` uninstalls the app afterwards, which deletes the current scan on that device.
 
 ## Privacy
-Pages are processed on the device. The app has the internet permission for one purpose: reading difficult areas, which needs your OpenRouter key, your consent and your start. Then cut-outs of those areas (never a whole page) go to OpenRouter and the model provider, with `data_collection: deny`. "Test key" sends the key only. The key is encrypted with the Android Keystore and excluded from backup. ML Kit's usage reporting is removed from the manifest, so it cannot send anything either; a test checks this. Third-party notices are in [NOTICE](NOTICE).
+Pages are processed on the device. The camera permission is used only for the camera screen; no location is written into a photo. The app has the internet permission for one purpose: reading difficult areas, which needs your OpenRouter key, your consent and your start. Then cut-outs of those areas (never a whole page) go to OpenRouter and the model provider, with `data_collection: deny`. "Test key" sends the key only. The key is encrypted with the Android Keystore and excluded from backup. ML Kit's usage reporting is removed from the manifest, so it cannot send anything either; a test checks this. Third-party notices are in [NOTICE](NOTICE).
 
 ## Docs
 - [Architecture](docs/architecture.md)

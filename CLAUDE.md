@@ -15,6 +15,7 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 ## Packages
 Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
 - `imaging`, `pdf`, `draft`, `text`, `llm`: plain Kotlin without Android imports, tested on the JVM.
+- `camera`: the CameraX session, the reader of the preview frames and the tilt sensor. The rules for the live hints are in `imaging`.
 - `render`: decoding, rendering, text recognition (ML Kit), export. `ui`: Compose screens and the `ViewModel`.
 - `settings`: model settings and the API key (Android Keystore).
 
@@ -29,6 +30,7 @@ Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
 - Never commit test scans, PDFs or API keys (`testdata/` is ignored).
 
 ## Privacy
+- The only Android permissions are `INTERNET` and `CAMERA`. `CAMERA` is asked for only when the user opens the camera; everything else works without it.
 - The only network permission in the merged manifest is `INTERNET`, for AI reading. Nothing is sent without the user's key, consent and an explicit start. Nothing of ML Kit's `datatransport` usage reporting may be in it. Check `MergedManifestTest` after adding a library.
 
 ## LLM access

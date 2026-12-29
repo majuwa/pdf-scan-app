@@ -37,7 +37,7 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 |---|---|---|
 | B1 | `qpdf --check` and `pdfinfo` on a generated three-page file | no error or warning, 3 pages, right sizes |
 | B3 | `pdftotext` and `pdftotext -bbox` on a page with German words | all words in order, each within 1 pt of its box |
-| B4 | merged manifest (JVM) and installed package (device) | of `android.permission.*` only `INTERNET`, nothing of `datatransport` |
+| B4 | merged manifest (JVM) and installed package (device) | of `android.permission.*` only `INTERNET` and `CAMERA`, camera features optional, nothing of `datatransport` |
 | C2 | device: recognise a rendered page with known words and export it | words read at their place, found in the PDF by `PdfRenderer` |
 | F2 | export German magazine pages in flight mode, search and copy in a PDF viewer | words found and highlighted where they are printed, umlauts right |
 | F3 | export twice, then `adb logcat` | no crash or repeated error from the removed reporting components |
@@ -81,3 +81,14 @@ For the change `llm-reading`, by hand with a real key (none of this was run; the
 | L2 | compare the text with the printed page | no wrong word that the report does not list |
 | L3 | compare the shown cost with the OpenRouter activity page | equal |
 | L4 | without a key and before consent, watch the network | nothing is sent |
+
+For the change `in-app-camera`, on a phone (none of this was run yet):
+
+| ID | Check | Pass |
+|---|---|---|
+| CAM1 | hints on real pages: a glare spot, a shaky phone, a tilted phone, an evenly lit page | the right hint, none on the good page, no flickering |
+| CAM2 | refuse the permission once and for good, then grant it in the settings | explanation and buttons as described; the camera starts after returning |
+| CAM3 | photos in portrait, landscape and reverse landscape | preview and page upright |
+| CAM4 | "Camera app" from the camera screen, and "Open camera app" without the permission | the photo becomes a page; without permission no crash |
+| CAM5 | a phone call or another camera app during a capture and while the screen is open | message, no stray page, the camera comes back |
+

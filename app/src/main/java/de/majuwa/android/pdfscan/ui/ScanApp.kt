@@ -51,6 +51,9 @@ fun ScanApp(
             val back = if (editor.fromReport) Screen.Report else Screen.Pages
             BackHandler { viewModel.show(back) }
             EditorScreen(viewModel, draft, page, editor, messages)
+        } else if (screen is Screen.Camera) {
+            BackHandler { viewModel.show(Screen.Pages) }
+            CameraScreen(viewModel, actions, messages)
         } else if (screen == Screen.Report) {
             BackHandler { viewModel.show(Screen.Pages) }
             ReportScreen(viewModel, actions, reportScroll, messages)
@@ -91,6 +94,7 @@ private fun Message.text(resources: Resources): String =
     when (this) {
         Message.PhotoUnreadable -> resources.getString(R.string.message_photo_unreadable)
         Message.NoCamera -> resources.getString(R.string.message_no_camera)
+        Message.CaptureFailed -> resources.getString(R.string.message_capture_failed)
         Message.NoPicker -> resources.getString(R.string.message_no_picker)
         Message.SaveFailed -> resources.getString(R.string.message_save_failed)
         Message.Exported -> resources.getString(R.string.message_exported)

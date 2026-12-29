@@ -5,8 +5,8 @@ import de.majuwa.android.pdfscan.draft.ScanSession
 import java.io.File
 
 /**
- * Prepares a capture and opens the camera app with [launch]. False when the device has no camera
- * app; nothing is pending then. [owner] is who waits for the camera.
+ * Prepares a capture and opens the camera app with [launch]. False when the camera app cannot be
+ * opened; nothing is pending then. [owner] is who waits for the camera.
  */
 suspend fun ScanSession.capture(
     owner: Any = this,
@@ -17,9 +17,16 @@ suspend fun ScanSession.capture(
         launch(file)
         true
     } catch (ignored: ActivityNotFoundException) {
-        // Before anything that suspends: a cancelled caller must not keep the lock.
-        releaseCapture(file.name)
-        captureFinished(false, file.name)
-        false
+        giveUp(file)
+    } catch (ignored: SecurityException) {
+        // The camera permission was withdrawn after the app looked at it.
+        giveUp(file)
     }
+}
+
+private suspend fun ScanSession.giveUp(file: File): Boolean {
+    // Before anything that suspends: a cancelled caller must not keep the lock.
+    releaseCapture(file.name)
+    captureFinished(false, file.name)
+    return false
 }

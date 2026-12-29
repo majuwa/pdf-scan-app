@@ -114,6 +114,11 @@ sealed interface Screen {
 
     data object Report : Screen
 
+    /** The camera of the app. [shotOf] is the page that gets another shot, or null for a new page. */
+    data class Camera(
+        val shotOf: String? = null,
+    ) : Screen
+
     /** Back leads to the report when the page was opened there. */
     data class Editor(
         val page: String,
@@ -127,6 +132,8 @@ sealed interface Message {
     data object PhotoUnreadable : Message
 
     data object NoCamera : Message
+
+    data object CaptureFailed : Message
 
     data object NoPicker : Message
 
@@ -167,6 +174,15 @@ class ScanViewModel(
 
     private val reportRun = ReportRun(viewModelScope, session.state, shared.reports)
 
+    val camera =
+        CameraRun(
+            viewModelScope,
+            session,
+            owner = this,
+            isShown = { screen.value is Screen.Camera },
+            stored = ::captured,
+            report = ::report,
+        )
     val images = PageImages(renderer, session::photoFile)
     val reading: ReadingRun = shared.reading
     val models: SettingsState = shared.models
@@ -237,18 +253,26 @@ class ScanViewModel(
             val result = saving { session.captureFinished(success, photo) }
             // Kept until here; a capture that started meanwhile has stored its own name.
             if (saved.get<String>(CAPTURE_KEY) == photo) saved.remove<String>(CAPTURE_KEY)
-            when (result) {
-                is CaptureResult.Added -> {
-                    show(Screen.Editor(result.photo))
-                    saving { session.suggestOutline(result.photo) }
-                }
+            result?.let { captured(it, open = true) }
+        }
+    }
 
-                CaptureResult.Unreadable -> {
-                    report(Message.PhotoUnreadable)
-                }
-
-                CaptureResult.Nothing, null -> {}
+    /** What both ways of taking a photo do with its result. [open] shows the editor of a new page. */
+    private fun captured(
+        result: CaptureResult,
+        open: Boolean,
+    ) {
+        when (result) {
+            is CaptureResult.Added -> {
+                if (open) show(Screen.Editor(result.photo))
+                change { suggestOutline(result.photo) }
             }
+
+            CaptureResult.Unreadable -> {
+                report(Message.PhotoUnreadable)
+            }
+
+            CaptureResult.Nothing -> {}
         }
     }
 

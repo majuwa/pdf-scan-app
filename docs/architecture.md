@@ -8,23 +8,24 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 
 | Package | Task | Android imports |
 |---|---|---|
-| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction | no |
+| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction, rules of the camera hints | no |
 | `text` | recognised words and their places on the page, stored readings, report model and text | no |
 | `pdf` | streaming PDF writer with invisible text layer | no |
 | `llm` | reading difficult areas with a model: transport, OpenRouter client, areas, crops, decision rule, run | no |
 | `settings` | model settings; API key encrypted with the Android Keystore | only the Keystore and preferences files |
 | `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
+| `camera` | CameraX session, reading of the preview frames, tilt sensor | yes |
 | `render` | decode photo, render page, encode JPEG, recognise text, export | yes |
 | `ui` | theme, page list, page editor, review report, `ViewModel` | yes |
 
-`MainActivity` owns the calls to other apps: camera, photo picker, file dialog and share sheet.
+`MainActivity` owns the calls to other apps (camera app, photo picker, file dialog, share sheet, app settings) and the request for the camera permission.
 
 `imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging`, `text` and `llm`, `pdf` those from `text`, `llm` those from `text` and `imaging`, and the report in `text` the result type of `llm`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
 ```text
-camera app / photo picker
+camera of the app / camera app / photo picker
   -> photo file in private storage (never changed)  + settings (outline, turn, correction)
      (the outline of a new page is suggested from the photo reduced to 800 pixels)
   -> inner outline: 0.4% trimmed per side (stored corners unchanged)
@@ -50,7 +51,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - One page is rendered at a time, to limit memory. Waiting for the turn has a time limit.
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
 - Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
-- The app does not declare the `CAMERA` permission. Otherwise the camera intent fails until it is granted.
+- The app declares `CAMERA` for its own camera, with both camera features optional. It is asked for only when the user opens the camera. While it is declared and not granted, `ACTION_IMAGE_CAPTURE` throws `SecurityException`, so the camera app can then only be opened, not asked for a photo.
 
 ## Page geometry
 
@@ -61,6 +62,13 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - A new page is stored with the default outline first. The suggestion replaces only that one, so it never changes an outline that the user set. It does not wait for the render gate and is given up after 10 s.
 - A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
 - Draft version 2 added ids and curve points. Version 1 is read as it is; its page ids are the photo names.
+
+## Camera
+
+- `CameraSession` binds preview, photo and frame analysis to the lifecycle of the activity (this combination of streams is guaranteed on every camera level; without it the analysis is left out). The back camera is used, else the front one. It unbinds only its own use cases.
+- Photos: highest 4:3 resolution of the normal mode, JPEG 95, no flash, no location. The rotation of the display at the moment of the shutter goes into EXIF, which `PhotoDecoder` applies. The preview shows the whole 4:3 picture.
+- A photo goes through the same `prepareCapture` / `captureFinished` of `ScanSession` as one of the camera app. `CameraRun` refuses a second shutter press until the photo is stored or has failed, gives up after 30 s, and keeps the photo when the screen was left. A file that CameraX finishes after that is removed at the next load.
+- Hints: at most every 250 ms the brightness plane of a frame (about 1280 x 960) is checked by `FrameCheck` in the middle 80 %. Glare is a clipped spot in unclipped surroundings; blur is a small share of an edge falling into one pixel. Tilt comes from the gravity sensor, 12 to 50 degrees. `HintFilter` shows one hint, blur before glare before tilt, after two checks that agree. All limits are in `FrameThresholds` and untuned.
 
 ## Text layer
 
@@ -95,7 +103,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## App
 
-- Three screens: page list, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
+- Four screens: page list, camera, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
 - A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
 - A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession`, which loads the scan once, and one exporter, which clears old cache files once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
 - One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name. When the `ViewModel` that opened the camera is cleared, the capture can be replaced; its result, if it still arrives, adds its page. The activity keeps the file name in its saved state for that. A capture that was pending at the start of the process counts the same way. Known limit: while another activity waits for the camera, "Take photo" does nothing and shows no message.
@@ -112,7 +120,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Device tests
 
-CI runs them on API 35 and API 37 emulators, where the tests that need real pages are skipped. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
+CI runs them on API 35 and API 37 emulators, where the tests that need real pages are skipped, and the camera test where the emulator has no camera. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
 
 ### Real pages
 
