@@ -13,10 +13,11 @@ private data class RenderInput(
     val outline: Quad,
     val quarterTurns: Int,
     val correction: Boolean,
+    val reduceGlare: Boolean,
     val format: PageFormat,
     val renderer: Int,
 )
 
 /** Names the rendering of this page in [format]; equal keys give equal pictures. */
 fun Page.renderKey(format: PageFormat): String =
-    Json.encodeToString(RenderInput(photo, outline, quarterTurns, correction, format, RENDERER_VERSION))
+    Json.encodeToString(RenderInput(photo, outline, quarterTurns, correction, reduceGlare, format, RENDERER_VERSION))

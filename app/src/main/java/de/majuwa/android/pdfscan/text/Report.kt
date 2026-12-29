@@ -56,6 +56,7 @@ data class PageReport(
     val checked: Checked,
     val areas: List<Position> = emptyList(),
     val lines: List<UncertainLine> = emptyList(),
+    val glareJudged: Boolean = true,
 ) {
     companion object {
         fun of(
@@ -67,13 +68,13 @@ data class PageReport(
             val text = reading.currentText
             val lines =
                 text?.lines.orEmpty().mapNotNull { line ->
-                    val uncertain = line.words.filter { it.isUncertain(glare) }.map { it.text }
+                    val uncertain = line.words.filter { it.isUncertain(glare.covered) }.map { it.text }
                     uncertain
                         .takeIf { it.isNotEmpty() }
                         ?.let { UncertainLine(line.words.joinToString(" ") { it.text }, it) }
                 }
             val checked = if (text == null) Checked.GLARE_ONLY else Checked.ALL
-            return PageReport(id, number, checked, glare.map(Position::of), lines)
+            return PageReport(id, number, checked, glare.areas.map(Position::of), lines, glare.judged)
         }
     }
 }
@@ -88,6 +89,8 @@ interface ReportWords {
     val nothingFound: String
 
     val textUnread: String
+
+    val glareUnjudged: String
 
     val pageUnread: String
 
@@ -104,12 +107,13 @@ interface ReportWords {
 /** The sentences of one page, in the order in which they are shown. */
 fun PageReport.sentences(words: ReportWords): List<String> {
     if (checked == Checked.NOTHING) return listOf(words.pageUnread)
-    val found = areas.map(words::area) + lines.map(words::line)
-    return when {
-        checked == Checked.GLARE_ONLY -> listOf(words.textUnread) + found
-        found.isEmpty() -> listOf(words.nothingFound)
-        else -> found
-    }
+    val notes =
+        listOfNotNull(
+            words.textUnread.takeIf { checked == Checked.GLARE_ONLY },
+            words.glareUnjudged.takeUnless { glareJudged },
+        )
+    val found = notes + areas.map(words::area) + lines.map(words::line)
+    return found.ifEmpty { listOf(words.nothingFound) }
 }
 
 /** A share sheet cannot take texts without limit. */

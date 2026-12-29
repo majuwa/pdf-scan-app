@@ -2,6 +2,7 @@ package de.majuwa.android.pdfscan.imaging
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.hypot
@@ -27,6 +28,17 @@ private fun text(
     u: Double,
     v: Double,
 ): DoubleArray = if (isInk(u, v)) INK else WARM
+
+/** Lines of small glyph-like strokes, so close that no tile is without ink. */
+private fun dense(
+    u: Double,
+    v: Double,
+): DoubleArray {
+    val x = (u * 560).toInt()
+    val y = (v * 784).toInt()
+    val stroke = y % 11 < 6 && ((x / 2) * 7919 + (y / 3) * 104729) % 100 < 40
+    return if (stroke) INK else WARM
+}
 
 private fun TestPage.mask(): GlareMask = GlareDetector.detect(pixels, width, height)
 
@@ -80,6 +92,7 @@ class GlareTest {
             }
 
         assertEquals(emptyList<PageRect>(), page.areas())
+        assertFalse(page.mask().judged)
     }
 
     @Test
@@ -113,7 +126,8 @@ class GlareTest {
 
     private val sheenCentre = Point(0.5, 0.5)
 
-    private fun sheenPage() = TestPage { u, v -> spot(text(u, v), u, v, sheenCentre, 0.3, 0.12) }
+    // Dim enough that paper under the sheen stays below the range in which the subtraction fades out.
+    private fun sheenPage() = TestPage { u, v -> spot(scaled(text(u, v), 0.8), u, v, sheenCentre, 0.3, 0.12) }
 
     private fun reduced(page: TestPage): IntArray =
         page.pixels.copyOf().also {
@@ -130,16 +144,11 @@ class GlareTest {
         val y = page.height / 2 / 28 * 28
         val ink = y * page.width + x
         val paper = ink + 10 * page.width
-        println(
-            "DBG ${red(
-                page.pixels[ink],
-            )} ${red(result[ink])} ${red(page.pixels[paper])} ${red(result[paper])} ${page.areas()}",
-        )
         assertTrue(red(page.pixels[ink]) - red(result[ink]) > 20)
         assertTrue(red(page.pixels[paper]) - red(result[paper]) > 20)
         // Never darker than the same print without sheen.
-        assertTrue(red(result[ink]) >= (INK[0] * 255).toInt() - 1)
-        assertTrue(red(result[paper]) >= (WARM[0] * 255).toInt() - 1)
+        assertTrue(red(result[ink]) >= (0.8 * INK[0] * 255).toInt() - 1)
+        assertTrue(red(result[paper]) >= (0.8 * WARM[0] * 255).toInt() - 1)
         assertEquals(1, page.areas().size)
     }
 
@@ -194,4 +203,115 @@ class GlareTest {
 
         assertArrayEquals(page.pixels, reduced(page))
     }
+
+    @Test
+    fun `mild sheen over dense text is found by its raised ink`() {
+        val page = TestPage { u, v -> spot(scaled(dense(u, v), 0.8), u, v, sheenCentre, 0.3, 0.12) }
+        val areas = page.areas()
+
+        assertEquals(1, areas.size)
+        assertTrue(areas.single().holds(sheenCentre.x, sheenCentre.y))
+        val result = reduced(page)
+        val lowered = page.pixels.indices.count { red(page.pixels[it]) - red(result[it]) > 15 }
+        assertTrue(lowered > page.pixels.size / 20)
+    }
+
+    @Test
+    fun `dense text without sheen is not glare, also in uneven light`() {
+        assertEquals(emptyList<PageRect>(), TestPage { u, v -> dense(u, v) }.areas())
+        assertEquals(emptyList<PageRect>(), TestPage { u, v -> scaled(dense(u, v), 0.55 + 0.5 * u) }.areas())
+    }
+
+    @Test
+    fun `a full page photo with a sky is left as it is`() {
+        val ground = noise()
+        assertUnchanged(
+            TestPage { u, v ->
+                if (v < 0.6) {
+                    spot(doubleArrayOf(0.45 + 0.2 * v, 0.6 + 0.2 * v, 0.9), u, v, Point(0.3, 0.25), 0.25, 0.3)
+                } else {
+                    ground(u, v)
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `a light blue page with a white box is left as it is`() = assertUnchanged(boxed(doubleArrayOf(0.8, 0.88, 0.95)))
+
+    @Test
+    fun `a beige page with a white box is left as it is`() = assertUnchanged(boxed(doubleArrayOf(0.85, 0.78, 0.65)))
+
+    @Test
+    fun `a striped table is left as it is`() {
+        assertUnchanged(
+            TestPage { u, v ->
+                when {
+                    isInk(u, v) -> doubleArrayOf(0.12, 0.12, 0.12)
+                    (v * 14).toInt() % 2 == 0 -> doubleArrayOf(0.8, 0.8, 0.8)
+                    else -> doubleArrayOf(0.95, 0.95, 0.95)
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `the subtraction fades out towards clipping without a ring`() {
+        // A soft spot strong enough to clip its core.
+        val page = TestPage { u, v -> spot(text(u, v), u, v, sheenCentre, 0.35, 0.3) }
+        val result = reduced(page)
+
+        // Along a row of blank paper from the clean page into the core.
+        val row = page.height / 2 / 28 * 28 + 14
+        val values = (0..page.width / 2).map { red(result[row * page.width + it]) }
+        val before = (0..page.width / 2).map { red(page.pixels[row * page.width + it]) }
+        assertTrue(before.last() >= 250)
+        assertEquals(before.last(), values.last())
+        // Where the photo gets brighter into the core, the result does not get darker again: no ring.
+        val core = before.indexOfFirst { it >= 235 }
+        assertTrue(values.drop(core).zipWithNext().all { (a, b) -> b >= a - 1 })
+    }
+
+    @Test
+    fun `a ramp through the fade stays monotonic`() {
+        val page = sheenPage()
+        val sheen = SheenReduction.of(page.pixels, page.mask())
+        val levels = 200..255
+        val results =
+            levels.map { level ->
+                val pixels = IntArray(page.width * page.height) { opaque(level, level, level) }
+                sheen.apply(pixels, page.width, page.height, 0, page.height)
+                red(pixels[page.height / 2 * page.width + page.width / 2])
+            }
+
+        assertTrue(results.zipWithNext().all { (a, b) -> b >= a })
+        assertTrue(results.first() < levels.first)
+        assertEquals(255, results.last())
+    }
+
+    @Test
+    fun `the runs of a mask cover its tiles and not the box around them`() {
+        val set = setOf(0, 2, 4, 5, 6)
+        val mask = GlareMask(56, 56, 4, 4, BooleanArray(16) { it in set })
+
+        assertEquals(
+            listOf(
+                PageRect(0.0, 0.0, 0.25, 0.25),
+                PageRect(0.5, 0.0, 0.75, 0.25),
+                PageRect(0.0, 0.25, 0.75, 0.5),
+            ),
+            mask.runs(),
+        )
+    }
+
+    private fun assertUnchanged(page: TestPage) = assertArrayEquals(page.pixels, reduced(page))
+
+    private fun boxed(paper: DoubleArray) =
+        TestPage { u, v ->
+            when {
+                isInk(u, v) -> doubleArrayOf(0.12, 0.12, 0.12)
+                u in 0.2..0.8 && v in 0.3..0.6 -> doubleArrayOf(0.97, 0.97, 0.97)
+                else -> paper
+            }
+        }
 }

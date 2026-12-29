@@ -17,6 +17,7 @@ data class Page(
     val quarterTurns: Int = 0,
     val correction: Boolean = true,
     val id: String = photo,
+    val reduceGlare: Boolean = false,
 ) {
     /**
      * The left and right half of this page as it is shown, or null when it cannot be split into two

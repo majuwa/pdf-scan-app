@@ -61,6 +61,7 @@ class ReadingStoreTest {
         assertNotEquals(key, page.copy(outline = bent).renderKey(PageFormat.A4))
         assertNotEquals(key, page.copy(quarterTurns = 1).renderKey(PageFormat.A4))
         assertNotEquals(key, page.copy(correction = false).renderKey(PageFormat.A4))
+        assertNotEquals(key, page.copy(reduceGlare = true).renderKey(PageFormat.A4))
         assertNotEquals(key, page.renderKey(PageFormat.A5))
     }
 

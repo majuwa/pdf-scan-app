@@ -10,6 +10,10 @@ The system SHALL mark areas of a page where glare probably hides or fades conten
 - **WHEN** a page is evenly lit, also when its paper is very bright
 - **THEN** no area is reported
 
+#### Scenario: Paper too bright to judge
+- **WHEN** the paper of a page is so bright that glare cannot be told from it
+- **THEN** the report says that glare could not be judged on that page
+
 ### Requirement: Review report
 The system SHALL list per page its glare areas and every word that is uncertain because of glare or low recognition confidence, and SHALL say that words missing from the recognition cannot be listed, only their glare area.
 
@@ -22,8 +26,16 @@ The system SHALL list per page its glare areas and every word that is uncertain 
 - **THEN** the report is computed again for that page
 
 ### Requirement: Mild glare reduced
-The system SHALL lower mild sheen inside glare areas and SHALL NOT fill or invent content.
+The system SHALL offer per page to lower mild sheen, off by default. When on, it SHALL lower it only inside glare areas with evidence of glare and SHALL NOT fill or invent content.
+
+#### Scenario: Not switched on
+- **WHEN** the user has not switched on the reduction for a page
+- **THEN** the pixels of the page are not changed by it
 
 #### Scenario: Sheen over a photo
-- **WHEN** a mild sheen lifts the dark parts of an area
+- **WHEN** the reduction is on and a mild sheen with a soft border lifts the dark parts of an area
 - **THEN** they are darker in the result and the area is still listed
+
+#### Scenario: Printed light area
+- **WHEN** the reduction is on and a page has a sharply bounded light box or stripe
+- **THEN** it is left as it is

@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 const val OCR_VERSION = 1
 
 /** Raised when other glare areas are found in the same picture. */
-const val GLARE_VERSION = 1
+const val GLARE_VERSION = 2
 
 /** What the on-device recognition read on a page. */
 @Serializable
@@ -15,11 +15,17 @@ data class Recognition(
     val text: PageText,
 )
 
-/** The areas of a page that lie under glare. */
+/**
+ * The areas of a page that lie under glare. [areas] are their bounding boxes, which say where they
+ * are; [covered] are the parts that are really under glare, row by row. [judged] is false when the
+ * paper is too bright for glare to be told from it.
+ */
 @Serializable
 data class GlareAreas(
     val version: Int,
     val areas: List<Box>,
+    val covered: List<Box> = areas,
+    val judged: Boolean = true,
 )
 
 /**
@@ -36,5 +42,5 @@ data class PageReading(
     val currentText: PageText? get() = recognition?.takeIf { it.version == OCR_VERSION }?.text
 
     /** The glare areas, unless they are missing or from another version of the detection. */
-    val currentGlare: List<Box>? get() = glare?.takeIf { it.version == GLARE_VERSION }?.areas
+    val currentGlare: GlareAreas? get() = glare?.takeIf { it.version == GLARE_VERSION }
 }

@@ -60,8 +60,8 @@ For the change `glare-report`, on real photos of glossy pages (none of this was 
 | ID | Check | Pass |
 |---|---|---|
 | H1 | report of pages with glare spots | every washed-out area is listed, and its position is right |
-| H2 | report of evenly lit pages, also with sky and tinted boxes | no or few areas; none that is darkened visibly |
-| H3 | compare the result with correction on and off under mild sheen | dark parts darker, no edge or patch visible, nothing invented |
+| H2 | evenly lit pages with sky, tinted boxes and striped tables, "reduce glare" on | few areas in the report; no printed area darkened visibly |
+| H3 | compare the result with "reduce glare" off and on under mild sheen | dark parts darker, no edge, ring or patch visible, nothing invented |
 | H4 | share the report; TalkBack on the report screen | the text arrives; pages and buttons are announced |
 
 For the change `page-shape`, on real photos (none of this was run yet):

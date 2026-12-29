@@ -46,6 +46,7 @@
     <string name="bend_bottom_in">Untere Kante nach innen biegen</string>
     <string name="result_description">Vorschau der fertigen Seite</string>
     <string name="correct_colours">Farben korrigieren</string>
+    <string name="reduce_glare">Spiegelung verringern</string>
     <string name="correction_uneven">Ungleichmäßiges Licht korrigiert</string>
     <string name="correction_uniform">Eine einheitliche Korrektur angewendet</string>
     <string name="correction_none">Kein Papier gefunden, Farben unverändert</string>
@@ -74,6 +75,7 @@
     <string name="report_note">Wörter, die gar nicht erkannt wurden, können nicht aufgeführt werden. Wo Spiegelungen sie verdecken, steht nur der Bereich der Spiegelung im Bericht.</string>
     <string name="report_nothing">Nichts zu prüfen</string>
     <string name="report_text_unread">Der Text dieser Seite konnte nicht gelesen werden.</string>
+    <string name="report_glare_unjudged">Spiegelungen konnten auf dieser Seite nicht beurteilt werden: Das Papier ist zu hell.</string>
     <string name="report_page_unread">Diese Seite konnte nicht geprüft werden.</string>
     <string name="report_shortened">Ab hier ist der Bericht gekürzt.</string>
     <string name="report_glare">Spiegelung: %1$s, %2$s</string>

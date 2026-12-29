@@ -30,7 +30,7 @@ camera app / photo picker
      (orientation is applied to coordinates, not pixels)
   -> PageMap: output page -> photo          (homography; Coons patch with curved edges)
   -> resample in bands to the page format   (at most 300 dpi and 12 MP, no upscaling)
-  -> glare mask from a small uncorrected rendering; with correction, sheen lowered inside it
+  -> glare mask from a small uncorrected rendering; if switched on, sheen lowered inside it
   -> paper white: curved / plane / uniform / none
   -> JPEG
   -> text recognition on the same pixels (ML Kit, export only)
@@ -71,15 +71,15 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Glare
 
-- `GlareDetector` works on tiles of the uncorrected analysis rendering (long edge 1024). The paper reference is a robust plane through the flat tiles, started at their median; it does not use the colour fit, whose paper a large spot can become. A tile counts when it is clearly brighter than the reference and low in contrast, or mostly near clipping while the paper is not. Without paper only clipping counts, and only when the surroundings are not clipped. Small groups are dropped, small gaps closed; an area is the bounding box of a group.
-- `SheenReduction` subtracts, inside the mask, what both the dark floor and the brightness of a tile lie above those of the clean tiles around the area, at most 0.25. It runs before the paper white, only with correction on, falls to zero towards the mask border, leaves clipped pixels and never goes below the clean floor.
+- `GlareDetector` works on tiles of the uncorrected analysis rendering (long edge 1024). The paper reference is a robust plane through the largest surface in a paper colour: connected flat tiles without a step in brightness or tint. It does not use the colour fit, whose paper a large spot can become. A tile counts when it is clearly brighter than the reference and low in contrast; when it holds ink and its dark floor (against a plane through the page's ink) and brightness are both raised; or when it is mostly near clipping while the paper is not. Without paper only clipping counts, and only when the surroundings are not clipped. Small groups are dropped, small gaps closed. An area is stored as its bounding box (position in the report) and as runs of tiles per row (test of words). On paper brighter than 0.93 the mask is marked as not judged.
+- `SheenReduction` runs only when the page's "reduce glare" is on. It changes a mask area only with a soft border and at least two ink tiles with a floor raised against the print around it. It subtracts what floor and brightness lie above the surroundings, at most 0.25; a tile without ink at most what the ink tiles show. It runs before the paper white, falls to zero towards the mask border, fades out from 215 to 250 of the brightest channel and never goes below the clean floor.
 - All thresholds are in `GlareThresholds` and untuned.
 
 ## Readings and report
 
-- A `PageReading` holds the recognised text (with the number of the OCR block of each line) and the glare areas of one rendering. Its render key names photo, outline, turns, correction, format and `RENDERER_VERSION`; text and glare have their own versions (`OCR_VERSION`, `GLARE_VERSION`). A change to glare detection or sheen reduction also raises `RENDERER_VERSION`, because it changes the pixels.
+- A `PageReading` holds the recognised text (with the number of the OCR block of each line) and the glare areas of one rendering. Its render key names photo, outline, turns, correction, glare reduction, format and `RENDERER_VERSION`; text and glare have their own versions (`OCR_VERSION`, `GLARE_VERSION`). A change to glare detection or sheen reduction also raises `RENDERER_VERSION`, because it changes the pixels.
 - Readings are stored as `reading-<pageId>.json` next to the draft, written only through `ScanSession`, and only while the page exists with that key. They are deleted with their page; a damaged one is ignored.
-- `ReportBuilder` reads only pages without a current reading. A word is uncertain when its box overlaps a glare area or its confidence is below 0.6. The export uses the stored text of a matching reading and recognises the other pages; it does not store readings itself.
+- `ReportBuilder` reads only pages without a current reading; a recognition that fails keeps the stored text. A word is uncertain when its box overlaps a tile under glare or its confidence is below 0.6. The export uses the stored text of a matching reading and recognises the other pages; it does not store readings itself.
 
 ## App
 

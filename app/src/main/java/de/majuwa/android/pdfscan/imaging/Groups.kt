@@ -1,10 +1,11 @@
 package de.majuwa.android.pdfscan.imaging
 
-/** The connected groups of set tiles of a grid, diagonal neighbours included. */
+/** The connected groups of set tiles of a grid, diagonal neighbours included, that [joined] links. */
 internal fun groups(
     set: BooleanArray,
     columns: Int,
     rows: Int,
+    joined: (Int, Int) -> Boolean = { _, _ -> true },
 ): List<List<Int>> {
     val seen = BooleanArray(set.size)
     return set.indices.filter { set[it] }.mapNotNull { start ->
@@ -13,8 +14,9 @@ internal fun groups(
         val group = mutableListOf(start)
         var next = 0
         while (next < group.size) {
-            forEachAround(group[next++], columns, rows, 1) {
-                if (set[it] && !seen[it]) {
+            val from = group[next++]
+            forEachAround(from, columns, rows, 1) {
+                if (set[it] && !seen[it] && joined(from, it)) {
                     seen[it] = true
                     group += it
                 }
