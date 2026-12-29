@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.draft.renderKey
+import de.majuwa.android.pdfscan.fill.BackgroundFill
 import de.majuwa.android.pdfscan.imaging.EdgeDetector
 import de.majuwa.android.pdfscan.imaging.GlareDetector
 import de.majuwa.android.pdfscan.imaging.GlareMask
@@ -20,6 +21,8 @@ import de.majuwa.android.pdfscan.imaging.SheenReduction
 import de.majuwa.android.pdfscan.imaging.area
 import de.majuwa.android.pdfscan.imaging.trimmed
 import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.FILL_VERSION
+import de.majuwa.android.pdfscan.text.FillAreas
 import de.majuwa.android.pdfscan.text.GLARE_VERSION
 import de.majuwa.android.pdfscan.text.GlareAreas
 import de.majuwa.android.pdfscan.text.OCR_VERSION
@@ -317,11 +320,22 @@ suspend fun PageRenderer.read(
             covered = rendered.glare.runs().map(PageRect::box),
             judged = rendered.glare.judged,
         )
+    // Measured before the recognition takes the bitmap over.
+    val fill =
+        withContext(Dispatchers.Default) {
+            val patches =
+                BackgroundFill.candidates(
+                    BitmapPixelSource(rendered.bitmap),
+                    rendered.glare,
+                ) { ensureActive() }
+            val aspect = rendered.bitmap.width.toDouble() / rendered.bitmap.height
+            FillAreas(FILL_VERSION, patches.map { it.area }, aspect)
+        }
     val recognition =
         try {
             Recognition(OCR_VERSION, ocr.read(rendered.bitmap))
         } catch (ignored: OcrException) {
             null
         }
-    return PageReading(page.renderKey(format), recognition, glare)
+    return PageReading(page.renderKey(format), recognition, glare, fill)
 }

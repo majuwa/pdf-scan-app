@@ -11,7 +11,7 @@ Each entry becomes its own OpenSpec change. The order can change after the spike
 5. **`glare-report`** (built and archived): glare mask on the original pixels, mild sheen lowered on request, review report with glare areas and uncertain words. Thresholds are untuned; spike D is still open.
 6. **`llm-reading`** (built and archived, not run against the real service): own key, consent before the first upload, crops only, two different runs, escalation, everything uncertain goes to the report. Spike E is still open.
 7. **In-app camera and multi-shot merge**: two changes. `in-app-camera` (built, not tried on a phone, hints untuned): CameraX, live hints for glare, blur and tilt. `multi-shot-merge` (built, not tried on real pages or a phone, thresholds untuned): up to three shots with different light, merged only where the alignment is verified.
-8. **Optional**: scan library (`scan-library`, built, not run on a device); rebuild mode with retyped text (`rebuild-mode`, built, behind a switch per page, not run on a device or real pages, thresholds untuned); still open: inpainting for background only.
+8. **Optional**: scan library (`scan-library`, built, not run on a device); rebuild mode with retyped text (`rebuild-mode`, built, behind a switch per page, not run on a device or real pages, thresholds untuned); glare filled on plain background (`background-fill`, built, behind a switch per page, not run on a device or real pages, thresholds untuned).
 
 Change 3 is independent and can be taken up later if existing scans are to be processed.
 

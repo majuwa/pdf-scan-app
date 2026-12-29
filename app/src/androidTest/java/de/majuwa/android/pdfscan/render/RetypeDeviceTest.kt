@@ -67,7 +67,7 @@ class RetypeDeviceTest {
             PdfExporter(
                 TestPhotos.file(page.photo).parentFile ?: error("no folder"),
                 { each, format, _ -> renderer.encode(TestPhotos.file(each.photo), each, format) },
-                retype = finisher::encode,
+                finish = finisher::encode,
             )
         val output = TestPhotos.file("retyped.pdf")
         output.delete()

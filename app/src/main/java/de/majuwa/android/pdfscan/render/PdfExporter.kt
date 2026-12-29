@@ -59,8 +59,11 @@ class PdfExporter(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** The text that was read on this rendering of the page before, or null. */
     private val storedText: suspend (Page, PageFormat) -> PageText? = { _, _ -> null },
-    /** The retyped page, or null for a page that is its picture. Not asked in an export without text. */
-    private val retype: suspend (Page, PageFormat) -> EncodedPage? = { _, _ -> null },
+    /**
+     * The page when it is retyped or filled, or null for a page that is rendered as it is. The last
+     * argument is as for [renderPage].
+     */
+    private val finish: suspend (Page, PageFormat, Boolean) -> EncodedPage? = { _, _, _ -> null },
 ) {
     /** Removes the files of exports that the system stopped. */
     fun deleteLeftovers() {
@@ -121,8 +124,7 @@ class PdfExporter(
                 var known: PageText? = null
                 val encoded =
                     try {
-                        val retyped = if (withText) retype(page, draft.format) else null
-                        retyped ?: run {
+                        finish(page, draft.format, withText) ?: run {
                             known = if (withText) storedText(page, draft.format) else null
                             renderPage(page, draft.format, withText && known == null)
                         }

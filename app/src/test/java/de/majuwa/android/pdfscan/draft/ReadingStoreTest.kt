@@ -67,6 +67,25 @@ class ReadingStoreTest {
     }
 
     @Test
+    fun `the fill switch changes no key, so readings and answers stay`() {
+        val page = Page("a")
+
+        assertEquals(page.renderKey(PageFormat.A4), page.copy(fillBackground = true).renderKey(PageFormat.A4))
+    }
+
+    @Test
+    fun `a stored reading from before the areas to fill loads without them`() {
+        val session = session()
+        val page = session.withPage()
+        runBlocking { session.storeReading(page.id, reading(page)) }
+        val stored = File(folder, "reading-p1.json")
+        stored.writeText(stored.readText().replace(",\"fill\":null", ""))
+
+        assertNull(session().stored(page)?.currentFill)
+        assertEquals(PageText(), session().stored(page)?.currentText)
+    }
+
+    @Test
     fun `a reading of another rendering is neither stored nor returned`() {
         val session = session()
         val page = session.withPage()

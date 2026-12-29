@@ -61,7 +61,8 @@ private val MARK = Color(0x40FFB300)
 
 /**
  * The finished page as the PDF will show it, with what the correction did, and the switches of the
- * page. With retyping on, the retyped page can be compared with the original, zoomed and corrected.
+ * page. With filling or retyping on, the result can be compared with the original and zoomed, and
+ * retyped words can be corrected.
  */
 @Composable
 internal fun ResultView(
@@ -75,10 +76,12 @@ internal fun ResultView(
     var original by rememberSaveable(page.id) { mutableStateOf(false) }
     var marked by rememberSaveable(page.id) { mutableStateOf(true) }
     val state by loaded(page to format) { images.preview(page, format) }
-    // Loaded only with retyping on, so that nothing of an earlier switch is shown.
-    val typedState = if (on) loaded(page to format) { images.retyped(page, format) }.value else Loaded.Busy
+    // Loaded only with a switch on, so that nothing of an earlier switch is shown.
+    val finishing = on || page.fillBackground
+    val finishedState = if (finishing) loaded(page to format) { images.finished(page, format) }.value else Loaded.Busy
     val shown = (state as? Loaded.Done)?.value
-    val typed = (typedState as? Loaded.Done)?.value as? RetypedImage.Typed
+    val finished = (finishedState as? Loaded.Done)?.value
+    val typed = finished?.retype as? RetypePreview.Typed
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -88,10 +91,10 @@ internal fun ResultView(
                 .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
-            val retypedShown = on && !original
-            val busy = state == Loaded.Busy || (retypedShown && typedState == Loaded.Busy)
-            val words = typed?.words.takeIf { retypedShown }.orEmpty()
-            val bitmap = typed?.bitmap?.takeIf { retypedShown } ?: shown?.bitmap
+            val finishedShown = finishing && !original
+            val busy = state == Loaded.Busy || (finishedShown && finishedState == Loaded.Busy)
+            val words = typed?.words.takeIf { finishedShown }.orEmpty()
+            val bitmap = finished?.bitmap?.takeIf { finishedShown } ?: shown?.bitmap
             Picture(page.id, busy, bitmap, words, marked) { update { current -> current.toggleKept(it.box) } }
         }
         Column(
@@ -99,21 +102,71 @@ internal fun ResultView(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             shown?.let { ResultNotes(it, page.hasRoomForShot) }
-            SwitchRow(R.string.correct_colours, page.correction) { value -> update { it.copy(correction = value) } }
-            SwitchRow(R.string.reduce_glare, page.reduceGlare) { value -> update { it.copy(reduceGlare = value) } }
-            SwitchRow(R.string.retype_text, on) { value -> update { it.retype(value, format) } }
-            if (!on && page.rebuild != null) Note(stringResource(R.string.retype_outdated))
+            PageSwitches(page, format, on, update)
+            finished?.let { FinishNotes(it, page, on, original) { value -> original = value } }
             if (on) {
-                RetypeControls(
-                    typedState,
-                    original,
-                    { original = it },
-                    marked,
-                    { marked = it },
-                ) { word -> update { it.toggleKept(word.box) } }
+                RetypeControls(finishedState, marked, { marked = it }) { word -> update { it.toggleKept(word.box) } }
             }
         }
     }
+}
+
+/** The choice to see the page as it was, and what filling did. */
+@Composable
+private fun FinishNotes(
+    image: FinishedImage,
+    page: Page,
+    retyping: Boolean,
+    original: Boolean,
+    onOriginal: (Boolean) -> Unit,
+) {
+    if (retyping || image.filled > 0) {
+        CompareChoice(original, if (retyping) R.string.retype_retyped else R.string.fill_filled, onOriginal)
+    }
+    if (page.fillBackground) FillNote(image)
+}
+
+@Composable
+private fun PageSwitches(
+    page: Page,
+    format: PageFormat,
+    retyping: Boolean,
+    update: ((Page) -> Page) -> Unit,
+) {
+    SwitchRow(R.string.correct_colours, page.correction) { value -> update { it.copy(correction = value) } }
+    SwitchRow(R.string.reduce_glare, page.reduceGlare) { value -> update { it.copy(reduceGlare = value) } }
+    SwitchRow(R.string.fill_background, page.fillBackground) { value -> update { it.copy(fillBackground = value) } }
+    SwitchRow(R.string.retype_text, retyping) { value -> update { it.retype(value, format) } }
+    if (!retyping && page.rebuild != null) Note(stringResource(R.string.retype_outdated))
+}
+
+/** Switches between the finished page and the page as it was. */
+@Composable
+private fun CompareChoice(
+    original: Boolean,
+    finished: Int,
+    onOriginal: (Boolean) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp)) {
+        listOf(false, true).forEachIndexed { index, value ->
+            SegmentedButton(
+                selected = original == value,
+                onClick = { onOriginal(value) },
+                shape = SegmentedButtonDefaults.itemShape(index, 2),
+            ) { Text(stringResource(if (value) R.string.retype_original else finished)) }
+        }
+    }
+}
+
+@Composable
+private fun FillNote(image: FinishedImage) {
+    Note(
+        when {
+            !image.textRead -> stringResource(R.string.fill_no_text)
+            image.filled == 0 -> stringResource(R.string.fill_none)
+            else -> stringResource(R.string.fill_count, image.filled)
+        },
+    )
 }
 
 @Composable
@@ -157,33 +210,22 @@ private fun Note(text: String) {
 
 @Composable
 private fun RetypeControls(
-    state: Loaded<RetypedImage>,
-    original: Boolean,
-    onOriginal: (Boolean) -> Unit,
+    state: Loaded<FinishedImage>,
     marked: Boolean,
     onMarked: (Boolean) -> Unit,
     onToggle: (PreviewWord) -> Unit,
 ) {
     var listing by rememberSaveable { mutableStateOf(false) }
-    when (val image = (state as? Loaded.Done)?.value) {
-        is RetypedImage.Fallen -> {
-            Note(stringResource(fallbackText(image.reason)))
+    when (val retype = (state as? Loaded.Done)?.value?.retype) {
+        is RetypePreview.Fallen -> {
+            Note(stringResource(fallbackText(retype.reason)))
         }
 
-        is RetypedImage.Typed -> {
-            SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp)) {
-                listOf(false, true).forEachIndexed { index, value ->
-                    SegmentedButton(
-                        selected = original == value,
-                        onClick = { onOriginal(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                    ) { Text(stringResource(if (value) R.string.retype_original else R.string.retype_retyped)) }
-                }
-            }
+        is RetypePreview.Typed -> {
             SwitchRow(R.string.retype_mark, marked, onMarked)
-            Note(stringResource(R.string.retype_counts, image.retyped, image.pictured))
+            Note(stringResource(R.string.retype_counts, retype.retyped, retype.pictured))
             TextButton(onClick = { listing = true }) { Text(stringResource(R.string.retype_words)) }
-            if (listing) WordList(image.words, onToggle) { listing = false }
+            if (listing) WordList(retype.words, onToggle) { listing = false }
         }
 
         null -> {

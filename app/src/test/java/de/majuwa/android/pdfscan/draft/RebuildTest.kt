@@ -5,6 +5,7 @@ import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.text.Box
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,6 +44,14 @@ class RebuildTest {
 
         assertNull(left.rebuild)
         assertNull(right.rebuild)
+    }
+
+    @Test
+    fun `halves of a split page are not filled until it is asked for`() {
+        val (left, right) = checkNotNull(page.copy(fillBackground = true).halves("new"))
+
+        assertFalse(left.fillBackground)
+        assertFalse(right.fillBackground)
     }
 
     @Test

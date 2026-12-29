@@ -67,6 +67,8 @@ data class PageReport(
     val unplaced: List<String> = emptyList(),
     /** Whether the page is to be retyped, so that a wrong word is visible. */
     val retyped: Boolean = false,
+    /** Areas that are covered with the colour of their surroundings, so not from the photo. */
+    val filled: List<Position> = emptyList(),
 ) {
     companion object {
         /** [model] is the text after models read the page; it replaces the recognised one. */
@@ -146,6 +148,9 @@ interface ReportWords {
 
     fun unplaced(words: List<String>): String
 
+    /** Says that the area was filled and does not come from the photo. */
+    fun filled(position: Position): String
+
     /** Says that the page holds retyped text that has to be compared with the original. */
     val retyped: String
 }
@@ -163,7 +168,7 @@ fun PageReport.sentences(words: ReportWords): List<String> {
         notRead.map(words::notRead) +
             illegible.map(words::illegible) +
             listOfNotNull(unplaced.takeIf { it.isNotEmpty() }?.let(words::unplaced))
-    val found = notes + areas.map(words::area) + lines.map(words::line) + model
+    val found = notes + areas.map(words::area) + filled.map(words::filled) + lines.map(words::line) + model
     return typed + found.ifEmpty { listOf(words.nothingFound) }
 }
 

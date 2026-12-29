@@ -3,10 +3,12 @@ package de.majuwa.android.pdfscan.render
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.draft.activeRebuild
+import de.majuwa.android.pdfscan.fill.awayFromText
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.llm.Corrected
 import de.majuwa.android.pdfscan.text.PageReading
 import de.majuwa.android.pdfscan.text.PageReport
+import de.majuwa.android.pdfscan.text.Position
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
@@ -28,8 +30,12 @@ class ReportBuilder(
             currentCoroutineContext().ensureActive()
             progress(index + 1, draft.pages.size)
             val reading = reading(page, draft.format)
-            val report = PageReport.of(page.id, index + 1, reading, corrected(page, draft.format))
-            report.copy(retyped = page.activeRebuild(draft.format) != null)
+            val model = corrected(page, draft.format)
+            val report = PageReport.of(page.id, index + 1, reading, model)
+            report.copy(
+                retyped = page.activeRebuild(draft.format) != null,
+                filled = if (page.fillBackground) filled(reading, model) else emptyList(),
+            )
         }
 
     /** The stored reading of [page], else a new one; null when the page cannot be read. */
@@ -38,7 +44,9 @@ class ReportBuilder(
         format: PageFormat,
     ): PageReading? {
         val known = stored(page, format)
-        if (known?.currentText != null && known.currentGlare != null) return known
+        val complete = known?.currentText != null && known.currentGlare != null
+        // Readings from before the areas to fill were looked for are renewed only when they are needed.
+        if (complete && (!page.fillBackground || known.currentFill != null)) return known
         val fresh =
             try {
                 read(page, format)
@@ -55,6 +63,17 @@ class ReportBuilder(
             // The report is complete without it; the page is read again next time.
         }
         return made
+    }
+
+    /** Where the finished page is filled: the same areas and rule that [PageFinisher] applies. */
+    private fun filled(
+        reading: PageReading?,
+        model: Corrected?,
+    ): List<Position> {
+        val found = reading?.currentFill
+        val recognised = reading?.currentText
+        if (found == null || recognised == null) return emptyList()
+        return awayFromText(found.areas, listOfNotNull(recognised, model?.text), found.aspect).map(Position::of)
     }
 
     private fun PageReading.withTextOf(other: PageReading) = copy(recognition = other.recognition)

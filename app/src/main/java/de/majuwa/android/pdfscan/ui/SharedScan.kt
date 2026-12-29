@@ -94,6 +94,7 @@ internal class SharedScan private constructor(
                 ocr,
                 session::photoFile,
                 reading = reports::reading,
+                stored = session::reading,
                 corrected = session::correctedPage,
             )
         val exporter =
@@ -103,7 +104,7 @@ internal class SharedScan private constructor(
                     renderer.encode(session.photoFile(page.photo), page, format, ocr, withText)
                 },
                 storedText = session::exportText,
-                retype = finisher::encode,
+                finish = finisher::encode,
             )
         val target =
             ReadingTarget(id, ReadingJob(SessionPages(session, renderer, reports), client)) {

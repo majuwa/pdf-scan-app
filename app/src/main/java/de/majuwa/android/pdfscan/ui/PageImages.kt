@@ -35,19 +35,28 @@ class PageImage(
     val glareLeft: Boolean = false,
 )
 
-/** The preview of a page with retyping switched on. */
-sealed interface RetypedImage {
+/** The preview of a page with filling or retyping switched on. */
+class FinishedImage(
+    val bitmap: ImageBitmap,
+    /** How many areas are filled. */
+    val filled: Int,
+    /** False when the text is unknown, so that nothing can be filled. */
+    val textRead: Boolean,
+    /** What became of retyping, or null when it is off. */
+    val retype: RetypePreview?,
+)
+
+sealed interface RetypePreview {
     /** It stays the page image. */
     data class Fallen(
         val reason: Fallback,
-    ) : RetypedImage
+    ) : RetypePreview
 
     data class Typed(
-        val bitmap: ImageBitmap,
         val words: List<List<PreviewWord>>,
         val retyped: Int,
         val pictured: Int,
-    ) : RetypedImage
+    ) : RetypePreview
 }
 
 /** The thumbnails of all scans. Photo names are unique, so pages of two scans never share one. */
@@ -85,35 +94,36 @@ class PageImages(
         format: PageFormat,
     ): PageImage? = render(page, format, PREVIEW_EDGE)
 
-    /** The page retyped as the export writes it. */
-    suspend fun retyped(
+    /** The page filled and retyped as the export writes it. */
+    suspend fun finished(
         page: Page,
         format: PageFormat,
-    ): RetypedImage? {
+    ): FinishedImage? {
         val finisher = finisher ?: return null
         return orNull {
             val finished = finisher.finish(page, format)
-            val bitmap = finished.rendered.bitmap
-            when (val result = finished.result) {
-                is RebuildResult.PageImage -> {
-                    bitmap.recycle()
-                    RetypedImage.Fallen(result.reason)
-                }
+            var bitmap = finished.rendered.bitmap
+            val retype =
+                when (val result = finished.result) {
+                    null -> {
+                        null
+                    }
 
-                is RebuildResult.Retyped -> {
-                    val drawn =
-                        withContext(Dispatchers.Default) {
-                            drawRetyped(bitmap, result.set)
-                            scaledDown(bitmap, PREVIEW_EDGE)
-                        }
-                    RetypedImage.Typed(
-                        drawn.asImageBitmap(),
-                        previewWords(result.set, page.rebuild?.keep.orEmpty()),
-                        result.retyped,
-                        result.pictured,
-                    )
+                    is RebuildResult.PageImage -> {
+                        RetypePreview.Fallen(result.reason)
+                    }
+
+                    is RebuildResult.Retyped -> {
+                        withContext(Dispatchers.Default) { drawRetyped(bitmap, result.set) }
+                        RetypePreview.Typed(
+                            previewWords(result.set, page.rebuild?.keep.orEmpty()),
+                            result.retyped,
+                            result.pictured,
+                        )
+                    }
                 }
-            }
+            bitmap = withContext(Dispatchers.Default) { scaledDown(bitmap, PREVIEW_EDGE) }
+            FinishedImage(bitmap.asImageBitmap(), finished.filled, finished.text != null, retype)
         }
     }
 

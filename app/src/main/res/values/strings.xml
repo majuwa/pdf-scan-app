@@ -204,4 +204,10 @@
     <string name="retype_export_text">Retyped text is on these pages: %1$s. A wrong word would be visible. Did you check them?</string>
     <string name="retype_export_confirm">Export</string>
     <string name="report_retyped">Text is retyped on this page: wrong words are visible there. Compare it with the original.</string>
+    <string name="fill_background">Fill glare on plain background</string>
+    <string name="fill_filled">Filled</string>
+    <string name="fill_count">Filled areas: %1$d</string>
+    <string name="fill_none">No area can be filled safely.</string>
+    <string name="fill_no_text">Nothing is filled: the text of the page could not be read.</string>
+    <string name="report_filled">Filled, not from the photo: %1$s, %2$s. Something may have been printed there.</string>
 </resources>

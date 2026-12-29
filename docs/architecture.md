@@ -12,6 +12,7 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 | `text` | recognised words and their places on the page, stored readings, report model and text | no |
 | `pdf` | streaming PDF writer with invisible text layer and visible retyped text, the font of that text and its subsets | no |
 | `rebuild` | which words of a page may be retyped, and what stays of its picture | no |
+| `fill` | which glare spots on plain background may be covered, and with what | no |
 | `llm` | reading difficult areas with a model: transport, OpenRouter client, areas, crops, decision rule, run | no |
 | `settings` | model settings; API key encrypted with the Android Keystore | only the Keystore and preferences files |
 | `draft` | scans: pages, settings, storage, every change to one scan (`ScanSession`) and the list of scans (`ScanLibrary`) | no |
@@ -21,7 +22,7 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 
 `MainActivity` owns the calls to other apps (camera app, photo picker, file dialog, share sheet, app settings) and the request for the camera permission.
 
-`imaging`, `pdf`, `draft` and `text` do not depend on other packages (`draft` also uses the version of `rebuild`, which uses `imaging`, `pdf`, `text` and `llm`), except that `draft` uses the value types from `imaging`, `text` and `llm`, `pdf` those from `text`, `llm` those from `text` and `imaging`, and the report in `text` the result type of `llm`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
+`imaging`, `pdf`, `draft` and `text` do not depend on other packages (`draft` also uses the version of `rebuild`, which uses `imaging`, `pdf`, `text` and `llm`), except that `draft` uses the value types from `imaging`, `text` and `llm`, `fill` uses `imaging` and `text`, `pdf` those from `text`, `llm` those from `text` and `imaging`, and the report in `text` the result type of `llm`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
@@ -37,6 +38,7 @@ camera of the app / camera app / photo picker
   -> with further shots: align each with the first one and put its pixels over verified glare areas
   -> glare mask from a small uncorrected rendering; if switched on, sheen lowered inside it
   -> paper white: curved / plane / uniform / none
+  -> if filling is on: plain glare spots away from text covered with the surrounding colour
   -> if retyping is on: blank paper and retyped words painted white
   -> JPEG
   -> text recognition on the same pixels (ML Kit, export only)
@@ -64,7 +66,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter than a surface of little colour, covers 50 to 95% of the photo, has nothing next to it that differs from the surface (a part that would be cut off), and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
 - A new page is stored with the default outline first. The suggestion replaces only that one, so it never changes an outline that the user set. It does not wait for the render gate and is given up after 10 s.
 - A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
-- Draft version 2 added ids and curve points, version 3 further shots, version 4 the name and creation time of the scan, version 5 the approval to retype a page. Older versions are read as they are; the page ids of version 1 are the photo names.
+- Draft version 2 added ids and curve points, version 3 further shots, version 4 the name and creation time of the scan, version 5 the approval to retype a page, version 6 the switch to fill the background. Older versions are read as they are; the page ids of version 1 are the photo names.
 
 ## Camera
 
@@ -99,6 +101,12 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - A tile of 2 mm is blank only without any darker or coloured pixel. Tiles under glare, neighbours of kept tiles, blank areas that do not reach the page border and the rectangles of pictures stay; words that touch a picture are given back.
 - The PDF holds one JPEG and both fonts: retyped words filled in Noto Sans (subset, glyph numbers as codes), all other words invisible as before. A file without retyped pages is written as before. The screen draws the same font without kerning and ligatures.
 - All limits are in `RebuildThresholds` and untuned.
+
+## Filled background
+
+- `Page.fillBackground` is applied after rendering and is not part of the render key. Recognition, glare detection and crops for a model see the unfilled page.
+- `PageFinisher` measures the spots on the very bitmap that it fills, for preview and export alike; no stored patch is applied. The reading stores only the areas (`PageReading.fill`), measured the same way, for the report.
+- A spot is filled only when it is small, washed out, holds nothing darker than its surroundings and no step or bend that added light would not make, the surroundings follow one plane of colour, and it is away from all words and text blocks of the recognition and of a model. The fill is that plane plus grain. All limits are in `FillThresholds`, untuned.
 
 ## Glare
 

@@ -125,3 +125,11 @@ For the change `rebuild-mode`, on real pages and a phone (none of this was run y
 | R4 | zoom, tap a word, the word list with TalkBack, German | the word changes back and forth, in the preview and in the PDF |
 | R5 | time and memory of preview and export on a phone | write them down |
 | R6 | search and copy in a PDF viewer | words found where they are, in reading order |
+
+For the change `background-fill`, on real photos of glossy pages (not run):
+
+| | Check | Expected |
+|---|---|---|
+| F1 | switch filling on for pages with spots on sky and tinted areas; compare with the original at full zoom | filled spots match their surroundings without ring or edge; note how many spots qualify |
+| F2 | pages with white boxes, clouds, sun, pale print, text on tinted areas, spots beside captions and page numbers | nothing printed is covered; each case that is, is a bug |
+| F3 | export with and without text, and the report | the same areas as in the preview, each listed |

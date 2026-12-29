@@ -296,7 +296,8 @@ class RetypedExportTest {
                 asked += page.photo
                 page()
             },
-            retype = { page, _ -> retype(page) },
+            // As the finisher does: no retyping in an export without text.
+            finish = { page, _, withText -> if (withText) retype(page) else null },
         )
 
     private fun export(
@@ -323,6 +324,24 @@ class RetypedExportTest {
 
         assertEquals(listOf("a", "b"), asked)
         assertFalse(pdf.contains("/Font"))
+    }
+
+    @Test
+    fun `the finisher is told that no text is wanted, and its page takes the place of the picture`() {
+        val wanted = mutableListOf<Boolean>()
+        val exporter =
+            PdfExporter(temporary.root, { page, _, _ ->
+                asked += page.photo
+                page()
+            }, finish = { each, _, withText ->
+                wanted += withText
+                page().takeIf { each.photo == "a" }
+            })
+
+        export(exporter, withText = false)
+
+        assertEquals(listOf(false, false), wanted)
+        assertEquals(listOf("b"), asked)
     }
 
     @Test

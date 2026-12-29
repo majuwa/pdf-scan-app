@@ -65,6 +65,8 @@ private class ResourceWords(
 
     override fun area(position: Position): String = at(R.string.report_glare, position)
 
+    override fun filled(position: Position): String = at(R.string.report_filled, position)
+
     override fun line(line: UncertainLine) =
         resources.getString(R.string.report_uncertain, line.words.joinToString(", "), line.line)
 

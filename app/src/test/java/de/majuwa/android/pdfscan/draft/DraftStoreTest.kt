@@ -45,7 +45,7 @@ class DraftStoreTest {
 
             assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
         }
-        assertTrue(json.readText().contains("\"version\":5"))
+        assertTrue(json.readText().contains("\"version\":6"))
         assertEquals(listOf("draft.json"), files())
     }
 
@@ -202,7 +202,7 @@ class DraftStoreTest {
     fun brokenJsonIsLeftUntouched() = assertKept("{\"version\":1,\"pages\":[")
 
     @Test
-    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":6,\"pages\":[],\"added\":true}")
+    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":7,\"pages\":[],\"added\":true}")
 
     @Test
     fun missingVersionIsLeftUntouched() = assertKept("{\"pages\":[]}")
@@ -264,6 +264,19 @@ class DraftStoreTest {
 
         val approval = Rebuild("key", listOf(Box(0.1, 0.1, 0.2, 0.2)))
         val draft = Draft(pages = listOf(Page("a", rebuild = approval)))
+        loadedStore().save(draft)
+
+        assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
+    }
+
+    @Test
+    fun `a draft of version 5 loads without filling, and the switch is stored`() {
+        photo("a")
+        json.writeText("{\"version\":5,\"pages\":[{\"photo\":\"a\"}]}")
+
+        assertEquals(LoadResult.Loaded(Draft(pages = listOf(Page("a")))), DraftStore(folder).load())
+
+        val draft = Draft(pages = listOf(Page("a", fillBackground = true)))
         loadedStore().save(draft)
 
         assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())

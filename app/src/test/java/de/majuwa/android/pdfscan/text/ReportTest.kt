@@ -26,6 +26,8 @@ private object Words : ReportWords {
     override fun illegible(position: Position) = "Illegible ${position.vertical}"
 
     override fun unplaced(words: List<String>) = "Unplaced $words"
+
+    override fun filled(position: Position) = "Filled ${position.vertical}"
 }
 
 private val GLARE = Box(0.7, 0.7, 0.95, 0.95)
@@ -149,6 +151,14 @@ class ReportTest {
 }
 
 class RetypedReportTest {
+    @Test
+    fun `a filled area is listed beside its glare area`() {
+        val report = PageReport.of("id", 1, reading(PageText(), listOf(GLARE)))
+        val filled = report.copy(filled = listOf(Position.of(GLARE)))
+
+        assertEquals(listOf("Glare BOTTOM RIGHT", "Filled BOTTOM"), filled.sentences(Words))
+    }
+
     @Test
     fun `a retyped page is named also without uncertain words and when it could not be read`() {
         val glare = GlareAreas(GLARE_VERSION, emptyList())
