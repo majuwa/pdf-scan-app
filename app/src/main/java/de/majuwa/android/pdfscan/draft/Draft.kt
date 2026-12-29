@@ -19,12 +19,16 @@ data class Page(
     val id: String = photo,
 ) {
     /**
-     * The left and right half of this page as it is shown, or null when it is too small to split.
-     * The right half gets [newId].
+     * The left and right half of this page as it is shown, or null when it cannot be split into two
+     * usable pages. The right half gets [newId].
      */
     fun halves(newId: String): Pair<Page, Page>? =
         outline.turned(quarterTurns).halves()?.let { (left, right) ->
-            copy(outline = left.turned(-quarterTurns)) to copy(outline = right.turned(-quarterTurns), id = newId)
+            val first = left.turned(-quarterTurns)
+            val second = right.turned(-quarterTurns)
+            // What is stored has to be valid, not only what is shown.
+            (copy(outline = first) to copy(outline = second, id = newId))
+                .takeIf { first.isValid() && second.isValid() }
         }
 }
 

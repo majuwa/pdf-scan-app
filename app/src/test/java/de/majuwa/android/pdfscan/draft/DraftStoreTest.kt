@@ -4,7 +4,6 @@ import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.bendingBy
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -14,6 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import kotlin.random.Random
 
 class DraftStoreTest {
     @get:Rule
@@ -95,12 +95,56 @@ class DraftStoreTest {
     }
 
     @Test
-    fun `two pages with one id and invalid curves are left untouched`() {
+    fun `two pages with one id are left untouched`() {
         assertKept("{\"version\":2,\"pages\":[{\"photo\":\"a\"},{\"photo\":\"b\",\"id\":\"a\"}]}")
-        val crossing =
-            Quad.DEFAULT.copy(topBend = listOf(Point(0.5, 0.99)), bottomBend = listOf(Point(0.5, 0.01)))
-        val page = Json.encodeToString(Page("a", crossing))
-        assertKept("{\"version\":2,\"pages\":[$page]}")
+    }
+
+    @Test
+    fun `a page with an unusable outline gets the default one and the rest of the scan stays`() {
+        photo("a")
+        photo("b")
+        val point = Point(0.5, 0.5)
+        val collapsed = Quad(point, point, point, point)
+        val crossing = Quad.DEFAULT.copy(topBend = listOf(Point(0.5, 0.99)), bottomBend = listOf(Point(0.5, 0.01)))
+        for (bad in listOf(collapsed, crossing)) {
+            loadedStore().save(Draft(pages = listOf(Page("a", bad, quarterTurns = 1), Page("b", outline))))
+
+            val loaded = DraftStore(folder).load()
+
+            val expected = listOf(Page("a", quarterTurns = 1), Page("b", outline))
+            assertEquals(LoadResult.Loaded(Draft(pages = expected)), loaded)
+            assertEquals(listOf("a", "b", "draft.json"), files())
+        }
+    }
+
+    @Test
+    fun `curved pages can be turned, split, stored and loaded`() {
+        photo("a")
+        val random = Random(7)
+
+        fun jitter(
+            x: Double,
+            y: Double,
+        ) = Point(x + random.nextDouble(-0.08, 0.08), y + random.nextDouble(-0.08, 0.08))
+        var splits = 0
+        repeat(150) {
+            var quad = Quad(jitter(0.15, 0.15), jitter(0.85, 0.15), jitter(0.85, 0.85), jitter(0.15, 0.85))
+            // Up to strong bends, so that many cases are close to what is just allowed.
+            for (side in 0 until Quad.SIDES) {
+                if (random.nextBoolean()) quad = quad.bendingBy(side, random.nextDouble(-0.2, 0.2))
+            }
+            if (!quad.isValid()) return@repeat
+            for (turns in 0..3) {
+                assertTrue("turned $turns: $quad", quad.turned(turns).isValid())
+                val draft = Draft(pages = listOf(Page("a", quad, turns)))
+                val split = draft.split("a", "new")
+                if (split != draft) splits++
+                loadedStore().save(split)
+
+                assertEquals("turns $turns: $quad", LoadResult.Loaded(split), DraftStore(folder).load())
+            }
+        }
+        assertTrue("only $splits splits", splits > 100)
     }
 
     @Test
@@ -116,9 +160,6 @@ class DraftStoreTest {
     fun invalidValuesAreLeftUntouched() {
         assertKept("{\"version\":1,\"format\":{\"type\":\"custom\",\"widthMm\":1.0,\"heightMm\":100.0}}")
         assertKept("{\"version\":1,\"pages\":[{\"photo\":\"../outside\"}]}")
-        val line = "{\"x\":0.5,\"y\":0.5}"
-        val collapsed = "{\"topLeft\":$line,\"topRight\":$line,\"bottomRight\":$line,\"bottomLeft\":$line}"
-        assertKept("{\"version\":1,\"pages\":[{\"photo\":\"a\",\"outline\":$collapsed}]}")
     }
 
     private fun assertKept(stored: String) {

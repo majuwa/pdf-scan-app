@@ -142,8 +142,9 @@ fun Quad.movingCorner(
 
 /**
  * Bends edge [index] so that its middle follows [target]; only the distance from the straight line
- * counts. Other points of the curve follow, less the closer they are to a corner. An edge bent back
- * to nearly straight loses its points.
+ * counts. Towards the line, the other points of the curve shrink in the same proportion; away from
+ * it they follow, less the closer they are to a corner. An edge whose middle is brought back onto
+ * the line is straight.
  */
 fun Quad.bending(
     index: Int,
@@ -164,11 +165,16 @@ private fun Quad.withMiddle(
     offset: Double,
 ): Quad {
     val curve = edge(index)
-    val change = offset - curve.offset(MIDDLE)
+    val old = curve.offset(MIDDLE)
+    val wasBent = abs(old) >= STRAIGHT_OFFSET
+    if (wasBent && abs(offset) < STRAIGHT_OFFSET) return withEdge(index, emptyList())
+
+    val shrink = if (wasBent) (offset / old).coerceIn(0.0, 1.0) else 1.0
+    val rest = offset - old * shrink
     val others = curve.points.filter { abs(it.along - MIDDLE) >= MIN_STEP }
     val moved =
         (
-            others.map { it.copy(inward = it.inward + change * 4 * it.along * (1 - it.along)) } +
+            others.map { it.copy(inward = it.inward * shrink + rest * 4 * it.along * (1 - it.along)) } +
                 ChordPoint(MIDDLE, offset)
         ).sortedBy { it.along }
     val straight = moved.all { abs(it.inward) < STRAIGHT_OFFSET }
@@ -258,10 +264,10 @@ private fun Quad.isUnfolded(): Boolean {
     ) = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0
     return (0 until CHECK_CELLS).all { row ->
         (0 until CHECK_CELLS).all { column ->
-            val topLeft = grid[row][column]
-            val bottomRight = grid[row + 1][column + 1]
-            turnsRight(topLeft, grid[row][column + 1], bottomRight) &&
-                turnsRight(topLeft, bottomRight, grid[row + 1][column])
+            val cell =
+                listOf(grid[row][column], grid[row][column + 1], grid[row + 1][column + 1], grid[row + 1][column])
+            // All four triangles, so that the answer is the same for every turn of the page.
+            cell.indices.all { turnsRight(cell[it], cell[(it + 1) % cell.size], cell[(it + 2) % cell.size]) }
         }
     }
 }

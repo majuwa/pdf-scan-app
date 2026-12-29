@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
+import kotlin.math.hypot
 
 class CurveTest {
     private val square = Quad(Point(0.1, 0.1), Point(0.9, 0.1), Point(0.9, 0.9), Point(0.1, 0.9))
@@ -108,15 +108,41 @@ class CurveTest {
 
     @Test
     fun `the arc length of a curved edge decides the size`() {
+        // Both edges bend 100 pixels over 800, as parabolas.
         val bent = square.bending(0, Point(0.5, 0.0)).bending(2, Point(0.5, 0.8))
+        val steps = 100_000
+        val arc =
+            (0 until steps).sumOf {
+                fun height(t: Double) = 400 * t * (1 - t)
+                val from = it.toDouble() / steps
+                val to = (it + 1.0) / steps
+                hypot(800.0 / steps, height(to) - height(from))
+            }
 
-        val flat = PageSize.of(square, 1000, 1000, PageFormat.A4)
-        val curved = PageSize.of(bent, 1000, 1000, PageFormat.A4)
+        val size = PageSize.of(bent, 1000, 1000, PageFormat.A4)
 
-        // The bent page is as wide as its curve is long: it turns into a landscape page.
-        assertTrue(flat.widthMm <= flat.heightMm)
-        assertTrue(curved.widthMm > curved.heightMm)
-        assertTrue(abs(curved.sourceDpi - flat.sourceDpi) > 0)
+        // The page is wider than high by its curve alone, and the width sets the resolution.
+        assertEquals(297.0, size.widthMm, 0.0)
+        assertEquals(arc, size.sourceDpi * 297.0 / 25.4, 0.1)
+        assertTrue(arc > 830)
+    }
+
+    @Test
+    fun `dragging an asymmetric curve back makes it straight`() {
+        val traced =
+            square.copy(
+                topBend =
+                    listOf(Point(0.2, 0.09), Point(0.3, 0.085), Point(0.5, 0.08), Point(0.7, 0.06), Point(0.8, 0.04)),
+            )
+        assertTrue(traced.isValid())
+
+        val half = traced.bending(0, Point(0.5, 0.09))
+
+        traced.edge(0).points.zip(half.edge(0).points).forEach { (before, after) ->
+            assertEquals(before.inward / 2, after.inward, 1e-9)
+        }
+        assertFalse(half.bending(0, Point(0.5, 0.1)).curved)
+        assertFalse(traced.bending(0, Point(0.5, 0.1001)).curved)
     }
 
     @Test
@@ -130,5 +156,24 @@ class CurveTest {
         assertTrue(left.curved && right.curved && left.rightBend.isEmpty())
         val map = bent.pageMap()
         assertNear(map.at(0.25, 0.0), left.pageMap().at(0.5, 0.0), 2e-3)
+    }
+
+    @Test
+    fun `whether a curved outline is usable does not depend on the turn of the page`() {
+        // Found by search: each was valid for two turns only, when the fold test used one diagonal.
+        val first =
+            Quad(Point(0.16, 0.11), Point(0.77, 0.22), Point(0.82, 0.79), Point(0.26, 0.81))
+                .bendingBy(0, -0.19)
+                .bendingBy(1, -0.21)
+                .bendingBy(2, 0.11)
+                .bendingBy(3, -0.11)
+        val second =
+            Quad(Point(0.19, 0.12), Point(0.74, 0.16), Point(0.71, 0.76), Point(0.23, 0.89))
+                .bendingBy(1, -0.17)
+                .bendingBy(2, -0.21)
+
+        for (quad in listOf(first, second)) {
+            assertEquals("$quad", 1, (0..3).map { quad.turned(it).isValid() }.distinct().size)
+        }
     }
 }

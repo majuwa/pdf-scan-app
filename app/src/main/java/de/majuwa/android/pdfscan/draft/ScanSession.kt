@@ -3,8 +3,10 @@ package de.majuwa.android.pdfscan.draft
 import de.majuwa.android.pdfscan.imaging.Quad
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,32 +47,34 @@ sealed interface CaptureResult {
     data object Nothing : CaptureResult
 }
 
-/** What is looked up in the file of a new photo. */
-private class PhotoCheck(
-    val isPhoto: (File) -> Boolean,
+/**
+ * Looks for the outline of a photo with [suggest], for at most [timeout]. The work cannot be stopped
+ * at every point, so nobody waits for it after that.
+ */
+private class OutlineSearch(
     private val suggest: suspend (File) -> Quad?,
+    private val timeout: Duration,
 ) {
-    fun isUsable(file: File): Boolean = file.length() > 0 && isPhoto(file)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    suspend fun outline(file: File): Quad = suggest(file)?.takeIf(Quad::isValid) ?: Quad.DEFAULT
-
-    /**
-     * The page that the capture of [photo], or the pending one, will add, with its outline. Looked
-     * up before the change to the scan, which cannot wait for it.
-     */
-    suspend fun pageAhead(
-        session: ScanSession,
-        photo: String?,
-    ): Page? {
-        val draft = session.draft() ?: return null
-        val name = photo ?: draft.pendingCapture ?: return null
-        val isNew = isPlainName(name) && draft.pages.none { it.photo == name }
-        return if (isNew && isUsable(session.photoFile(name))) {
-            Page(name, outline(session.photoFile(name)))
-        } else {
-            null
+    suspend fun find(file: File): Quad? {
+        val search = scope.async { suggest(file) }
+        return try {
+            withTimeoutOrNull(timeout) { search.await() }?.takeIf(Quad::isValid)
+        } finally {
+            search.cancel()
         }
     }
+}
+
+/** Copies the source into the photo [name]; false when it cannot be opened. */
+private fun DraftStore.copy(
+    source: () -> InputStream?,
+    name: String,
+): Boolean {
+    val input = source() ?: return false
+    input.use { writePhoto(name, it) }
+    return true
 }
 
 /**
@@ -81,15 +85,16 @@ private class PhotoCheck(
  */
 class ScanSession(
     private val store: DraftStore,
-    isPhoto: (File) -> Boolean,
+    private val isPhoto: (File) -> Boolean,
     // One thread at a time, and no change suspends, so changes cannot interleave.
     private val lane: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val newName: () -> String = { "photo-${UUID.randomUUID()}" },
     private val loadTimeout: Duration = 60.seconds,
-    // The outline that a new photo shows, or null. Runs before the page is added.
+    // The outline that a new photo shows, or null.
     suggest: suspend (File) -> Quad? = { null },
+    suggestTimeout: Duration = 10.seconds,
 ) {
-    private val photos = PhotoCheck(isPhoto, suggest)
+    private val outlines = OutlineSearch(suggest, suggestTimeout)
     private val mutableState = MutableStateFlow<ScanState>(ScanState.Loading)
     private val loaded = CompletableDeferred<Unit>()
 
@@ -150,9 +155,25 @@ class ScanSession(
         }
     }
 
-    /** Makes two pages of the page [id], its left and right half. Both use its photo. */
-    suspend fun split(id: String) {
-        edit { it.split(id, "page-${newName()}") }
+    /**
+     * Makes two pages of [page], its left and right half. Both use its photo. Nothing happens when
+     * the stored page is no longer the one that the user saw.
+     */
+    suspend fun split(page: Page) {
+        edit { if (page in it.pages) it.split(page.id, "page-${newName()}") else it }
+    }
+
+    /**
+     * Looks for the outline of the page [id] and sets it, unless the page has another than the
+     * default one by then.
+     */
+    suspend fun suggestOutline(id: String) {
+        fun Draft.untouched() = pages.firstOrNull { it.id == id && it.outline == Quad.DEFAULT }
+        val page = draft()?.untouched() ?: return
+        val found = outlines.find(photoFile(page.photo)) ?: return
+        onScan { draft ->
+            if (draft.untouched() != null) commit(draft.update(id) { it.copy(outline = found) })
+        }
     }
 
     suspend fun newScan() {
@@ -205,27 +226,24 @@ class ScanSession(
         success: Boolean,
         photo: String? = null,
     ): CaptureResult =
-        // The photo exists only here, so a caller that goes away meanwhile must not lose it.
-        withContext(NonCancellable) {
-            val ahead = if (success) photos.pageAhead(this@ScanSession, photo) else null
-            onScan {
-                val pending = it.pendingCapture
-                val name = photo ?: pending
-                // The result of a replaced capture leaves the newer one open.
-                releaseCapture(name)
-                // The name comes from saved state, and a result can be delivered twice.
-                if (name == null || !isPlainName(name) || isPage(name)) return@onScan CaptureResult.Nothing
-                val done = if (name == pending) it.copy(pendingCapture = null) else it
-                if (success && photos.isUsable(photoFile(name))) {
-                    commit(done.add(ahead?.takeIf { page -> page.photo == name } ?: Page(name)))
-                    CaptureResult.Added(name)
-                } else {
-                    commit(done)
-                    remove(name)
-                    if (success) CaptureResult.Unreadable else CaptureResult.Nothing
-                }
-            } ?: CaptureResult.Nothing
-        }
+        onScan {
+            val pending = it.pendingCapture
+            val name = photo ?: pending
+            // The result of a replaced capture leaves the newer one open.
+            releaseCapture(name)
+            // The name comes from saved state, and a result can be delivered twice.
+            if (name == null || !isPlainName(name) || isPage(name)) return@onScan CaptureResult.Nothing
+            val done = if (name == pending) it.copy(pendingCapture = null) else it
+            val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
+            if (usable) {
+                commit(done.add(Page(name)))
+                CaptureResult.Added(name)
+            } else {
+                commit(done)
+                remove(name)
+                if (success) CaptureResult.Unreadable else CaptureResult.Nothing
+            }
+        } ?: CaptureResult.Nothing
 
     /**
      * Copies each source into the scan and appends it as a page, in the given order.
@@ -246,10 +264,11 @@ class ScanSession(
     private suspend fun importOne(source: () -> InputStream?): Boolean {
         val name = newName()
         try {
-            if (copy(source, name) && photos.isPhoto(photoFile(name))) {
-                val outline = photos.outline(photoFile(name))
+            if (store.copy(source, name) && isPhoto(photoFile(name))) {
                 // A new scan from another activity may have removed the file meanwhile.
-                edit { if (photoFile(name).exists()) it.add(Page(name, outline)) else it }
+                edit { if (photoFile(name).exists()) it.add(Page(name)) else it }
+                // After the page is stored, so that it survives whatever happens here.
+                suggestOutline(name)
             }
         } catch (ignored: IOException) {
             // Counted as not added.
@@ -260,15 +279,6 @@ class ScanSession(
             if (!isPage(name)) remove(name)
         }
         return isPage(name)
-    }
-
-    private fun copy(
-        source: () -> InputStream?,
-        name: String,
-    ): Boolean {
-        val input = source() ?: return false
-        input.use { store.writePhoto(name, it) }
-        return true
     }
 
     private suspend fun <T> onScan(block: (Draft) -> T): T? {

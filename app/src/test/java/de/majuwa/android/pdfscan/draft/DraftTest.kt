@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class DraftTest {
     private val draft = Draft().add(Page("a")).add(Page("b")).add(Page("c"))
@@ -56,13 +57,26 @@ class DraftTest {
 
     @Test
     fun `a turned page is split into the halves that are shown left and right`() {
-        val split = draft.update("a") { it.copy(quarterTurns = 1) }.split("a", "new")
+        val outline = Quad(Point(0.1, 0.2), Point(0.9, 0.2), Point(0.9, 0.8), Point(0.1, 0.8))
+        // The area of each half, as x and y ranges of the photo: turned clockwise, the bottom is left.
+        val expected =
+            mapOf(
+                1 to listOf("0.1 0.9 0.5 0.8", "0.1 0.9 0.2 0.5"),
+                2 to listOf("0.5 0.9 0.2 0.8", "0.1 0.5 0.2 0.8"),
+                3 to listOf("0.1 0.9 0.2 0.5", "0.1 0.9 0.5 0.8"),
+            )
+        for ((turns, areas) in expected) {
+            val halves = checkNotNull(Page("a", outline, turns).halves("new")).toList()
 
-        val (left, right) = split.pages.take(2)
-        // Turned clockwise, the bottom of the photo is shown on the left.
-        assertTrue(left.outline.topLeft.y > right.outline.topLeft.y)
-        assertEquals(1, right.quarterTurns)
-        assertTrue(left.outline.isValid() && right.outline.isValid())
+            val found =
+                halves.map { page ->
+                    val xs = page.outline.corners.map { it.x }
+                    val ys = page.outline.corners.map { it.y }
+                    String.format(Locale.ROOT, "%.1f %.1f %.1f %.1f", xs.min(), xs.max(), ys.min(), ys.max())
+                }
+            assertEquals("turns $turns", areas, found)
+            assertTrue(halves.all { it.quarterTurns == turns && it.outline.isValid() })
+        }
     }
 
     @Test
