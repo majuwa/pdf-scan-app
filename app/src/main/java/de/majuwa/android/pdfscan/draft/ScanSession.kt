@@ -1,8 +1,10 @@
 package de.majuwa.android.pdfscan.draft
 
+import de.majuwa.android.pdfscan.imaging.Quad
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +45,34 @@ sealed interface CaptureResult {
     data object Nothing : CaptureResult
 }
 
+/** What is looked up in the file of a new photo. */
+private class PhotoCheck(
+    val isPhoto: (File) -> Boolean,
+    private val suggest: suspend (File) -> Quad?,
+) {
+    fun isUsable(file: File): Boolean = file.length() > 0 && isPhoto(file)
+
+    suspend fun outline(file: File): Quad = suggest(file)?.takeIf(Quad::isValid) ?: Quad.DEFAULT
+
+    /**
+     * The page that the capture of [photo], or the pending one, will add, with its outline. Looked
+     * up before the change to the scan, which cannot wait for it.
+     */
+    suspend fun pageAhead(
+        session: ScanSession,
+        photo: String?,
+    ): Page? {
+        val draft = session.draft() ?: return null
+        val name = photo ?: draft.pendingCapture ?: return null
+        val isNew = isPlainName(name) && draft.pages.none { it.photo == name }
+        return if (isNew && isUsable(session.photoFile(name))) {
+            Page(name, outline(session.photoFile(name)))
+        } else {
+            null
+        }
+    }
+}
+
 /**
  * The current scan and every change to it. A change is visible in [state] only after it was stored,
  * and photo files are deleted only after that. All calls wait for [load]. One instance serves every
@@ -51,12 +81,15 @@ sealed interface CaptureResult {
  */
 class ScanSession(
     private val store: DraftStore,
-    private val isPhoto: (File) -> Boolean,
+    isPhoto: (File) -> Boolean,
     // One thread at a time, and no change suspends, so changes cannot interleave.
     private val lane: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val newName: () -> String = { "photo-${UUID.randomUUID()}" },
     private val loadTimeout: Duration = 60.seconds,
+    // The outline that a new photo shows, or null. Runs before the page is added.
+    suggest: suspend (File) -> Quad? = { null },
 ) {
+    private val photos = PhotoCheck(isPhoto, suggest)
     private val mutableState = MutableStateFlow<ScanState>(ScanState.Loading)
     private val loaded = CompletableDeferred<Unit>()
 
@@ -105,13 +138,21 @@ class ScanSession(
         onScan { commit(change(it)) }
     }
 
-    /** Removes the page from the stored scan and then the copy of its photo. */
-    suspend fun delete(photo: String) {
+    /**
+     * Removes the page [id] from the stored scan and then the copy of its photo, unless another
+     * page uses it.
+     */
+    suspend fun delete(id: String) {
         onScan {
-            if (it.pages.none { page -> page.photo == photo }) return@onScan
-            commit(it.delete(photo))
-            remove(photo)
+            val page = it.pages.firstOrNull { page -> page.id == id } ?: return@onScan
+            commit(it.delete(id))
+            if (!isPage(page.photo)) remove(page.photo)
         }
+    }
+
+    /** Makes two pages of the page [id], its left and right half. Both use its photo. */
+    suspend fun split(id: String) {
+        edit { it.split(id, "page-${newName()}") }
     }
 
     suspend fun newScan() {
@@ -164,24 +205,27 @@ class ScanSession(
         success: Boolean,
         photo: String? = null,
     ): CaptureResult =
-        onScan {
-            val pending = it.pendingCapture
-            val name = photo ?: pending
-            // The result of a replaced capture leaves the newer one open.
-            releaseCapture(name)
-            // The name comes from saved state, and a result can be delivered twice.
-            if (name == null || !isPlainName(name) || isPage(name)) return@onScan CaptureResult.Nothing
-            val done = if (name == pending) it.copy(pendingCapture = null) else it
-            val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
-            if (usable) {
-                commit(done.add(Page(name)))
-                CaptureResult.Added(name)
-            } else {
-                commit(done)
-                remove(name)
-                if (success) CaptureResult.Unreadable else CaptureResult.Nothing
-            }
-        } ?: CaptureResult.Nothing
+        // The photo exists only here, so a caller that goes away meanwhile must not lose it.
+        withContext(NonCancellable) {
+            val ahead = if (success) photos.pageAhead(this@ScanSession, photo) else null
+            onScan {
+                val pending = it.pendingCapture
+                val name = photo ?: pending
+                // The result of a replaced capture leaves the newer one open.
+                releaseCapture(name)
+                // The name comes from saved state, and a result can be delivered twice.
+                if (name == null || !isPlainName(name) || isPage(name)) return@onScan CaptureResult.Nothing
+                val done = if (name == pending) it.copy(pendingCapture = null) else it
+                if (success && photos.isUsable(photoFile(name))) {
+                    commit(done.add(ahead?.takeIf { page -> page.photo == name } ?: Page(name)))
+                    CaptureResult.Added(name)
+                } else {
+                    commit(done)
+                    remove(name)
+                    if (success) CaptureResult.Unreadable else CaptureResult.Nothing
+                }
+            } ?: CaptureResult.Nothing
+        }
 
     /**
      * Copies each source into the scan and appends it as a page, in the given order.
@@ -202,9 +246,10 @@ class ScanSession(
     private suspend fun importOne(source: () -> InputStream?): Boolean {
         val name = newName()
         try {
-            if (copy(source, name) && isPhoto(photoFile(name))) {
+            if (copy(source, name) && photos.isPhoto(photoFile(name))) {
+                val outline = photos.outline(photoFile(name))
                 // A new scan from another activity may have removed the file meanwhile.
-                edit { if (photoFile(name).exists()) it.add(Page(name)) else it }
+                edit { if (photoFile(name).exists()) it.add(Page(name, outline)) else it }
             }
         } catch (ignored: IOException) {
             // Counted as not added.

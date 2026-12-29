@@ -15,7 +15,7 @@
     <string name="page_unavailable">Keine Vorschau</string>
 
     <string name="delete_title">Seite %1$d löschen?</string>
-    <string name="delete_text">Die App entfernt ihre Kopie des Fotos. Deine Galerie bleibt unverändert.</string>
+    <string name="delete_text">Die App entfernt ihre Kopie des Fotos, außer eine andere Seite nutzt es noch. Deine Galerie bleibt unverändert.</string>
     <string name="delete_confirm">Löschen</string>
     <string name="new_scan_title">Neuen Scan beginnen?</string>
     <string name="new_scan_text">Alle Seiten dieses Scans und die Fotokopien der App werden entfernt.</string>
@@ -37,7 +37,13 @@
     <string name="view_outline">Umriss</string>
     <string name="view_result">Ergebnis</string>
     <string name="turn_page">90° drehen</string>
-    <string name="outline_description">Foto mit dem Seitenumriss. Ziehe die vier Ecken auf die Ecken der Seite.</string>
+    <string name="outline_description">Foto mit dem Seitenumriss. Ziehe die vier Ecken auf die Ecken der Seite. Ziehe die Griffe in der Mitte der oberen und unteren Kante, um einer gewölbten Seite zu folgen.</string>
+    <string name="straighten_edges">Kanten gerade machen</string>
+    <string name="split_page">In zwei Seiten teilen</string>
+    <string name="bend_top_out">Obere Kante nach außen biegen</string>
+    <string name="bend_top_in">Obere Kante nach innen biegen</string>
+    <string name="bend_bottom_out">Untere Kante nach außen biegen</string>
+    <string name="bend_bottom_in">Untere Kante nach innen biegen</string>
     <string name="result_description">Vorschau der fertigen Seite</string>
     <string name="correct_colours">Farben korrigieren</string>
     <string name="correction_uneven">Ungleichmäßiges Licht korrigiert</string>

@@ -53,4 +53,13 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 | E3 | export, open the PDF | all pages, right order |
 | F1 | at least 10 pages in flight mode, camera app included | D1 to D5 and E1 to E3 pass |
 
-Curved lines near the fold and glare are known limits of this version and are not failures.
+Glare is a known limit of this version and not a failure.
+
+For the change `page-shape`, on real photos (none of this was run yet):
+
+| ID | Check | Pass |
+|---|---|---|
+| G1 | import pages on a plain dark table | the suggested outline is on the page, or the default one is used; never a wrong one |
+| G2 | page next to a fold | text lines near the fold are about straight after at most one drag per edge |
+| G3 | split a double page, delete one half, restart | the other half stays with its photo |
+| G4 | TalkBack on the outline view | the bend actions and both buttons are announced and work |

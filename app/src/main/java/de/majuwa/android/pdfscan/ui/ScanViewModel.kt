@@ -9,6 +9,7 @@ import de.majuwa.android.pdfscan.draft.CaptureResult
 import de.majuwa.android.pdfscan.draft.DraftStore
 import de.majuwa.android.pdfscan.draft.ScanSession
 import de.majuwa.android.pdfscan.draft.ScanState
+import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.render.DocumentTarget
 import de.majuwa.android.pdfscan.render.MlKitOcrEngine
 import de.majuwa.android.pdfscan.render.PageRenderer
@@ -40,8 +41,13 @@ private const val TEXT_KEY = "text"
 private class SharedScan(
     application: Application,
 ) {
-    val session = ScanSession(DraftStore(File(application.filesDir, SCAN_FOLDER)), ::isReadable)
     val renderer = PageRenderer()
+    val session =
+        ScanSession(
+            DraftStore(File(application.filesDir, SCAN_FOLDER)),
+            ::isReadable,
+            suggest = { suggestedOutline(renderer, it) },
+        )
     private val ocr = MlKitOcrEngine()
     val exporter =
         PdfExporter(application.cacheDir, { page, format, withText ->
@@ -64,7 +70,7 @@ sealed interface Screen {
     data object Pages : Screen
 
     data class Editor(
-        val photo: String,
+        val page: String,
         val view: EditorView = EditorView.OUTLINE,
     ) : Screen
 }
@@ -235,6 +241,17 @@ class ScanViewModel(
             null
         }
 }
+
+/** A photo whose outline cannot be looked for keeps the default one. */
+private suspend fun suggestedOutline(
+    renderer: PageRenderer,
+    photo: File,
+): Quad? =
+    try {
+        renderer.suggestOutline(photo)
+    } catch (ignored: IOException) {
+        null
+    }
 
 private fun isReadable(photo: File): Boolean =
     try {

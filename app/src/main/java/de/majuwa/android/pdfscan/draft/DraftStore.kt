@@ -99,7 +99,12 @@ class DraftStore(
         try {
             val text = draftFile.readText()
             val version = headerJson.decodeFromString<Header>(text).version
-            if (version == Draft.VERSION) json.decodeFromString<Draft>(text).takeIf(::isUsable) else null
+            // Version 1 lacks only optional fields: page ids and curved edges.
+            if (version in 1..Draft.VERSION) {
+                json.decodeFromString<Draft>(text).copy(version = Draft.VERSION).takeIf(::isUsable)
+            } else {
+                null
+            }
         } catch (ignored: IOException) {
             null
         } catch (ignored: IllegalArgumentException) {
@@ -110,7 +115,8 @@ class DraftStore(
     /** Whether every page can be rendered and no name leads outside the folder. */
     private fun isUsable(draft: Draft): Boolean {
         val names = draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture)
-        return names.all(::isPlainName) && draft.pages.all { it.outline.isValid() }
+        val uniqueIds = draft.pages.distinctBy { it.id }.size == draft.pages.size
+        return names.all(::isPlainName) && uniqueIds && draft.pages.all { it.outline.isValid() }
     }
 
     private fun write(draft: Draft) {

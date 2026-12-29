@@ -47,4 +47,16 @@ class Homography(
         out[0] = (a * u + b * v + c) / w
         out[1] = (d * u + e * v + f) / w
     }
+
+    /** The reverse of [map]: the place in the unit square of the photo position [x], [y]. */
+    fun inverse(
+        x: Double,
+        y: Double,
+    ): Point {
+        val w = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d)
+        return Point(
+            ((e - f * h) * x + (c * h - b) * y + (b * f - c * e)) / w,
+            ((f * g - d) * x + (a - c * g) * y + (c * d - a * f)) / w,
+        )
+    }
 }

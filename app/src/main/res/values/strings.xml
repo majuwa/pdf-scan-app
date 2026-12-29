@@ -17,7 +17,7 @@
     <string name="page_unavailable">No preview</string>
 
     <string name="delete_title">Delete page %1$d?</string>
-    <string name="delete_text">The app removes its copy of the photo. Your gallery is not changed.</string>
+    <string name="delete_text">The app removes its copy of the photo, unless another page uses it. Your gallery is not changed.</string>
     <string name="delete_confirm">Delete</string>
     <string name="new_scan_title">Start a new scan?</string>
     <string name="new_scan_text">All pages of this scan and the app\'s copies of their photos are removed.</string>
@@ -41,7 +41,13 @@
     <string name="view_outline">Outline</string>
     <string name="view_result">Result</string>
     <string name="turn_page">Turn 90°</string>
-    <string name="outline_description">Photo with the page outline. Drag the four corners onto the corners of the page.</string>
+    <string name="outline_description">Photo with the page outline. Drag the four corners onto the corners of the page. Drag the handles in the middle of the top and bottom edge to follow a curved page.</string>
+    <string name="straighten_edges">Straighten edges</string>
+    <string name="split_page">Split into two pages</string>
+    <string name="bend_top_out">Bend top edge outwards</string>
+    <string name="bend_top_in">Bend top edge inwards</string>
+    <string name="bend_bottom_out">Bend bottom edge outwards</string>
+    <string name="bend_bottom_in">Bend bottom edge inwards</string>
     <string name="result_description">Preview of the finished page</string>
     <string name="correct_colours">Correct colours</string>
     <string name="correction_uneven">Uneven light corrected</string>

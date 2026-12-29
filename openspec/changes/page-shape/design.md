@@ -4,3 +4,10 @@
 3. Traced automatically along the detected edge; in the outline view each of these two edges has a middle handle (three points) that the user can drag, and a way to make it straight again.
 4. Split: adds a second page using the same photo file, each with its own outline on one half. Photo clean-up keeps a file while any page uses it, so page identity gets its own id (migrating old drafts).
 5. Invalid curves (crossing edges, outside the photo) are rejected like invalid corners today.
+
+## As built
+- The patch of decision 2 is built in the plane of the four corners and then mapped with the homography, so that a small curve does not change the perspective suddenly.
+- A traced edge keeps five points, not three: a bend next to the spine is not symmetric. The one handle in the middle moves the others with it. An edge is made straight by dragging it back or with "Straighten edges".
+- Edge detection segments the page by its difference from the colour of the photo's border and requires it to be brighter. Dark pages on light tables get no suggestion.
+- The suggestion runs before the page is added instead of updating a stored page.
+

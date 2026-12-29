@@ -9,3 +9,6 @@ fun interface PageMap {
         out: DoubleArray,
     )
 }
+
+/** The map of this outline: the perspective transform, or a Coons patch when an edge is curved. */
+fun Quad.pageMap(): PageMap = if (curved) CoonsMap(this) else Homography(this)

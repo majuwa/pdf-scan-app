@@ -2,6 +2,9 @@ package de.majuwa.android.pdfscan.ui
 
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.imaging.bending
+import de.majuwa.android.pdfscan.imaging.edgeMiddle
+import de.majuwa.android.pdfscan.imaging.movingCorner
 import kotlin.math.hypot
 
 /** A position in the outline view, in pixels. */
@@ -86,21 +89,80 @@ class PhotoFrame(
         return nearest.takeIf { distances[it] <= radius }
     }
 
+    /**
+     * The handle within [radius] pixels of the position: a corner, or else the middle of one of the
+     * [bendable] edges.
+     */
+    fun handleAt(
+        outline: Quad,
+        bendable: List<Int>,
+        screenX: Float,
+        screenY: Float,
+        radius: Float,
+    ): Handle? =
+        cornerAt(outline, screenX, screenY, radius)?.let(Handle::Corner)
+            ?: bendable
+                .map { it to toScreen(outline.edgeMiddle(it)) }
+                .map { (edge, middle) -> edge to hypot(middle.x - screenX, middle.y - screenY) }
+                .filter { it.second <= radius }
+                .minByOrNull { it.second }
+                ?.let { Handle.Middle(it.first) }
+
     private companion object {
         const val QUARTERS = 4
     }
 }
 
+/** What can be dragged: corner [index] of [Quad.corners], or the middle of edge [index]. */
+sealed interface Handle {
+    val index: Int
+
+    data class Corner(
+        override val index: Int,
+    ) : Handle
+
+    data class Middle(
+        override val index: Int,
+    ) : Handle
+
+    /** Where the handle sits on [outline]. */
+    fun on(outline: Quad): Point =
+        when (this) {
+            is Corner -> outline.corners[index]
+            is Middle -> outline.edgeMiddle(index)
+        }
+}
+
 /**
- * The outline with corner [index] moved to [target]. The corner stops at the photo edge; a move that
- * would leave no usable page is refused.
+ * The edges that have a handle in the middle: those shown at the top and bottom of the page turned by
+ * [quarterTurns], and every curved one, so that it can be changed back.
  */
+fun Quad.bendableEdges(quarterTurns: Int): List<Int> {
+    // Edge k of the turned outline is edge k - turns of the stored one.
+    val shown = listOf(0, 2).map { (it - quarterTurns).mod(Quad.SIDES) }
+    return (0 until Quad.SIDES).filter { it in shown || bends[it].isNotEmpty() }
+}
+
+/**
+ * The outline with [handle] moved to [target]. A corner stops at the photo edge; a move that would
+ * leave no usable page is refused.
+ */
+fun Quad.moved(
+    handle: Handle,
+    target: Point,
+): Quad {
+    val inside = Point(target.x.coerceIn(0.0, 1.0), target.y.coerceIn(0.0, 1.0))
+    return when (handle) {
+        is Handle.Corner -> withCorner(handle.index, inside)
+        is Handle.Middle -> bending(handle.index, inside).takeIf(Quad::isValid) ?: this
+    }
+}
+
+/** The outline with corner [index] moved to [target], as [moved] does it. */
 fun Quad.withCorner(
     index: Int,
     target: Point,
 ): Quad {
-    val points = corners.toMutableList()
-    points[index] = Point(target.x.coerceIn(0.0, 1.0), target.y.coerceIn(0.0, 1.0))
-    val moved = Quad(points[0], points[1], points[2], points[3])
+    val moved = movingCorner(index, Point(target.x.coerceIn(0.0, 1.0), target.y.coerceIn(0.0, 1.0)))
     return if (moved.isValid()) moved else this
 }
