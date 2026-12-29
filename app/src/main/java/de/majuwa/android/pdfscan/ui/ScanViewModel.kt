@@ -165,12 +165,22 @@ class ScanViewModel(
     }
 
     fun captureFinished(success: Boolean) {
-        val photo = saved.remove<String>(CAPTURE_KEY)
+        val photo = saved.get<String>(CAPTURE_KEY)
         viewModelScope.launch {
-            when (val result = saving { session.captureFinished(success, photo) }) {
-                is CaptureResult.Added -> show(Screen.Editor(result.photo))
-                CaptureResult.Unreadable -> report(Message.PhotoUnreadable)
-                CaptureResult.Nothing, null -> Unit
+            val result = saving { session.captureFinished(success, photo) }
+            // Kept until here; a capture that started meanwhile has stored its own name.
+            if (saved.get<String>(CAPTURE_KEY) == photo) saved.remove<String>(CAPTURE_KEY)
+            when (result) {
+                is CaptureResult.Added -> {
+                    show(Screen.Editor(result.photo))
+                    saving { session.suggestOutline(result.photo) }
+                }
+
+                CaptureResult.Unreadable -> {
+                    report(Message.PhotoUnreadable)
+                }
+
+                CaptureResult.Nothing, null -> {}
             }
         }
     }

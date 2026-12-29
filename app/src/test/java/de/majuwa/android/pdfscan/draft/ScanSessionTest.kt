@@ -2,6 +2,7 @@ package de.majuwa.android.pdfscan.draft
 
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,6 +25,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val PHOTO = "photo"
 
@@ -444,14 +446,17 @@ class ScanSessionTest {
 
     private val found = Quad(Point(0.2, 0.2), Point(0.8, 0.2), Point(0.8, 0.8), Point(0.2, 0.8))
 
-    private fun suggesting(outline: Quad?) =
-        ScanSession(
-            store = DraftStore(folder),
-            isPhoto = { it.readText().startsWith(PHOTO) },
-            lane = Dispatchers.Unconfined,
-            newName = { "p${++names}" },
-            suggest = { outline },
-        ).also { runBlocking { it.load() } }
+    private fun suggesting(
+        outline: Quad?,
+        suggest: suspend (File) -> Quad? = { outline },
+    ) = ScanSession(
+        store = DraftStore(folder),
+        isPhoto = { it.readText().startsWith(PHOTO) },
+        lane = Dispatchers.Unconfined,
+        newName = { "p${++names}" },
+        suggest = suggest,
+        suggestTimeout = 200.milliseconds,
+    ).also { runBlocking { it.load() } }
 
     private fun ScanSession.outlines() = runBlocking { draft()?.pages.orEmpty().map { it.outline } }
 
@@ -462,8 +467,66 @@ class ScanSessionTest {
         val file = runBlocking { session.prepareCapture() } ?: error("no file")
         file.writeText(PHOTO)
         runBlocking { session.captureFinished(true) }
+        // A taken photo is stored before its outline is looked for.
+        assertEquals(listOf(found, Quad.DEFAULT), session.outlines())
+
+        runBlocking { session.suggestOutline(file.name) }
 
         assertEquals(listOf(found, found), session.outlines())
+    }
+
+    @Test
+    fun `an imported page is stored before its outline is looked for`() {
+        var stored = emptyList<Page>()
+        val session =
+            suggesting(null) { photo ->
+                stored = DraftStore(folder).let { (it.load() as LoadResult.Loaded).draft.pages }
+                found.takeIf { photo.name == "p1" }
+            }
+
+        add(session, 1)
+
+        assertEquals(listOf(Page("p1")), stored)
+        assertEquals(listOf(found), session.outlines())
+    }
+
+    @Test
+    fun `a suggestion does not overwrite an outline that the user set meanwhile`() {
+        val own = found.copy(topLeft = Point(0.1, 0.1))
+        lateinit var session: ScanSession
+        session =
+            suggesting(null) {
+                session.edit { draft -> draft.update("p1") { it.copy(outline = own) } }
+                found
+            }
+
+        add(session, 1)
+
+        assertEquals(listOf(own), session.outlines())
+    }
+
+    @Test
+    fun `a suggestion that takes too long is given up`() {
+        val never = CompletableDeferred<Quad>()
+        val session = suggesting(null) { never.await() }
+
+        assertEquals(0, add(session, 1))
+
+        assertEquals(listOf(Quad.DEFAULT), session.outlines())
+    }
+
+    @Test
+    fun `a second tap on split does not make a third page`() {
+        val session = loadedSession()
+        add(session, 1)
+        val seen = runBlocking { session.draft() }?.pages.orEmpty().single()
+
+        runBlocking {
+            session.split(seen)
+            session.split(seen)
+        }
+
+        assertEquals(2, session.outlines().size)
     }
 
     @Test
@@ -481,7 +544,7 @@ class ScanSessionTest {
     fun `deleting one half of a split page keeps the photo for the other`() {
         val session = loadedSession()
         add(session, 1)
-        runBlocking { session.split("p1") }
+        runBlocking { session.split(checkNotNull(session.draft()).pages.single()) }
         val (first, second) = runBlocking { session.draft() }?.pages.orEmpty()
         assertEquals(first.photo, second.photo)
 

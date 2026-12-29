@@ -67,9 +67,9 @@ class EdgeDetectorTest {
         inside: (Double) -> Int = { PAPER },
     ): (Double, Double) -> Int =
         { x, y ->
-            val across = (x - 0.15) / 0.7
+            val across = (x - 0.12) / 0.76
             val lift = 4 * depth * across * (1 - across)
-            if (across in 0.0..1.0 && y + lift in 0.15..0.85) inside(y + lift) else TABLE
+            if (across in 0.0..1.0 && y + lift in 0.13..0.87) inside(y + lift) else TABLE
         }
 
     @Test
@@ -78,18 +78,18 @@ class EdgeDetectorTest {
 
         assertTrue(found.topBend.isNotEmpty() && found.bottomBend.isNotEmpty())
         assertTrue(found.leftBend.isEmpty() && found.rightBend.isEmpty())
-        assertEquals(0.11, found.edgeMiddle(0).y, 0.006)
-        assertEquals(0.81, found.edgeMiddle(2).y, 0.006)
+        assertEquals(0.09, found.edgeMiddle(0).y, 0.006)
+        assertEquals(0.83, found.edgeMiddle(2).y, 0.006)
     }
 
     @Test
     fun `a bent page becomes straight in the result`() {
         // A line that runs parallel to the edges, one third down the page.
-        val line: (Double) -> Int = { y -> if (abs(y - 0.3833) < 0.006) INK else PAPER }
+        val line: (Double) -> Int = { y -> if (abs(y - (0.13 + 0.74 / 3)) < 0.006) INK else PAPER }
         val bare = bentPage(0.04)
         val lined = bentPage(0.04, line)
         // The line keeps a margin, as print does.
-        val pixels = photo { x, y -> if (x in 0.18..0.82) lined(x, y) else bare(x, y) }
+        val pixels = photo { x, y -> if (x in 0.15..0.85) lined(x, y) else bare(x, y) }
         val found = checkNotNull(EdgeDetector.detect(pixels, WIDTH, HEIGHT))
         val out = IntArray(WIDTH * HEIGHT)
 
@@ -131,6 +131,51 @@ class EdgeDetectorTest {
 
         listOf(plain, noise, picture, round, small, cut, sides).forEachIndexed { index, found ->
             assertNull("case $index", found)
+        }
+    }
+
+    private val white = Quad(Point(0.1, 0.1), Point(0.9, 0.1), Point(0.9, 0.9), Point(0.1, 0.9))
+
+    @Test
+    fun `a page with a dark or coloured bar at its top is not cut off`() {
+        val bars = listOf(opaque(25, 45, 110), opaque(20, 20, 20), opaque(150, 30, 30), opaque(40, 90, 60))
+        for (bar in bars) {
+            for (height in listOf(0.05, 0.1, 0.15)) {
+                val found =
+                    detect { x, y ->
+                        if (white.holds(x, y) &&
+                            y < 0.1 + 0.8 * height
+                        ) {
+                            bar
+                        } else {
+                            page(white, x, y)
+                        }
+                    }
+
+                assertNull("bar $bar of $height", found)
+            }
+        }
+    }
+
+    @Test
+    fun `a spread with a photo on the right page is not cut to its left page`() {
+        val photo = opaque(70, 95, 110)
+
+        val found = detect { x, y -> if (white.holds(x, y) && x > 0.6) photo else page(white, x, y) }
+
+        assertNull(found)
+    }
+
+    @Test
+    fun `a light box on a coloured page that fills the photo is not taken for the page`() {
+        val cases = listOf(Triple(0.76, 0.65, opaque(30, 60, 170)), Triple(0.6, 0.5, opaque(180, 30, 30)))
+        for ((width, height, colour) in cases) {
+            val found =
+                detect { x, y ->
+                    if (abs(x - 0.5) < width / 2 && abs(y - 0.5) < height / 2) page(white, x, y) else colour
+                }
+
+            assertNull("$width x $height", found)
         }
     }
 }

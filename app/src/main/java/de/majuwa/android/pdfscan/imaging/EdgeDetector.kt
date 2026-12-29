@@ -15,8 +15,23 @@ private const val MIN_BRIGHTER = 30
 /** Share of the frame, and of everything outside the page, that must look like the surface. */
 private const val MIN_PLAIN_SHARE = 0.9
 
-private const val MIN_PAGE_SHARE = 0.25
+/** A smaller light area is often a box on a coloured page that fills the photo. */
+private const val MIN_PAGE_SHARE = 0.5
 private const val MAX_PAGE_SHARE = 0.95
+
+/** The most colour, as largest minus smallest channel, that is taken for a surface and not a page. */
+private const val MAX_SURFACE_CHROMA = 90
+
+/** The difference from the surface that already may be a part of the page, above the surface's own. */
+private const val MIN_PART_DIFFERENCE = 12
+private const val PART_MARGIN = 6
+private const val SURFACE_PERCENTILE = 0.95
+
+/** Pixels around the page that are its blurred border and not a part of it. */
+private const val RIM = 3
+
+/** A connected part of this size next to the page, relative to it, means that the page is cut off. */
+private const val MAX_PART_SHARE = 0.015
 
 /** Places per edge where the border of the page is looked up, leaving out the corners. */
 private const val SAMPLES = 64
@@ -40,7 +55,11 @@ private const val LEVELS = 256
 /**
  * Finds the outline of a light page on a darker, plain surface. It prefers to find nothing over a
  * wrong outline: the page has to lie completely inside the photo, and its border has to follow four
- * edges, of which only the top and the bottom one may be curved.
+ * edges, of which only the top and the bottom one may be curved. A dark or coloured part of the page
+ * at its border, or a second page, would be cut off, so then there is no outline either.
+ *
+ * It cannot tell a page from a large light box on a dull, dark page that fills the photo, or see a
+ * part of the page that has the colour of the surface.
  */
 object EdgeDetector {
     /** The long edge of the reduced photo that [detect] expects. */
@@ -90,8 +109,53 @@ object EdgeDetector {
                 inside.size <= MAX_PAGE_SHARE * pixels.size &&
                 frame.none { page[it] } &&
                 outside.count { difference[it] <= threshold } >= MIN_PLAIN_SHARE * outside.size &&
+                surface.max() - surface.min() <= MAX_SURFACE_CHROMA &&
                 medianLuma(pixels, inside) - medianLuma(pixels, outside) >= MIN_BRIGHTER
-        return page.takeIf { plausible }
+        if (!plausible) return null
+        val own = IntArray(frame.size) { difference[frame[it]] }.apply { sort() }
+        val part = maxOf(MIN_PART_DIFFERENCE, own[(SURFACE_PERCENTILE * own.lastIndex).toInt()] + PART_MARGIN)
+        return page.takeIf { !isCutOff(page, difference, part, width, (MAX_PART_SHARE * inside.size).toInt()) }
+    }
+
+    /** Whether something next to [page], larger than [largest], differs from the surface. */
+    private fun isCutOff(
+        page: BooleanArray,
+        difference: IntArray,
+        threshold: Int,
+        width: Int,
+        largest: Int,
+    ): Boolean {
+        val near = grown(page, width, RIM)
+        val other = BooleanArray(page.size) { !near[it] && difference[it] > threshold }
+        val beside = grown(near, width, 1)
+        val seen = BooleanArray(page.size)
+        val queue = IntArray(page.size)
+        return page.indices.any { start ->
+            if (!other[start] || seen[start]) return@any false
+            val size = flood(start, width, other, seen, queue, 0)
+            size > largest && (0 until size).any { beside[queue[it]] }
+        }
+    }
+
+    /** [region] with every pixel within [steps] of it, going along rows and columns. */
+    private fun grown(
+        region: BooleanArray,
+        width: Int,
+        steps: Int,
+    ): BooleanArray {
+        var result = region
+        repeat(steps) {
+            val from = result
+            result =
+                BooleanArray(from.size) {
+                    from[it] ||
+                        (it % width > 0 && from[it - 1]) ||
+                        (it % width < width - 1 && from[it + 1]) ||
+                        (it >= width && from[it - width]) ||
+                        (it < from.size - width && from[it + width])
+                }
+        }
+        return result
     }
 
     private fun medianLuma(

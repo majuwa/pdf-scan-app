@@ -104,8 +104,10 @@ private fun OutlineEditor(
 ) {
     // One state per page: the gesture handler below lives longer than one stored outline.
     var outline by remember(page.id) { mutableStateOf(page.outline) }
-    LaunchedEffect(page.id, page.outline) { outline = page.outline }
     var dragged by remember { mutableStateOf<Handle?>(null) }
+    // A suggested outline can arrive during a drag, which then goes on with what it started with.
+    LaunchedEffect(page.id, page.outline) { if (dragged == null) outline = page.outline }
+    val stored by rememberUpdatedState(page.outline)
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val latestOutline by rememberUpdatedState(onOutline)
     val turns = page.quarterTurns
@@ -172,12 +174,15 @@ private fun OutlineEditor(
                     drag(down.id) { change ->
                         if (change.positionChange() != Offset.Zero) {
                             val target = change.position + grab
-                            outline = outline.moved(handle, frame.toPhoto(target.x, target.y))
+                            // A curve is bent from how it was, so that dragging back restores it.
+                            val base = if (handle is Handle.Middle) before else outline
+                            val next = base.moved(handle, frame.toPhoto(target.x, target.y))
+                            if (next != base) outline = next
                         }
                         change.consume()
                     }
                     dragged = null
-                    if (outline != before) latestOutline(outline)
+                    if (outline != before) latestOutline(outline) else outline = stored
                 }
             },
     ) {

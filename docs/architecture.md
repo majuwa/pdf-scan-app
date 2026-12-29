@@ -53,9 +53,9 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 - A `Quad` has four corners and, per edge, optional points between them. A curve is interpolated with PCHIP over the offset from the straight line between the corners, so moving a corner keeps its shape.
 - `CoonsMap` builds the patch in the plane of the corners, with each edge parametrised by arc length, and then applies the homography. With straight edges it equals the homography, and `Homography` is used directly. The page proportions come from the arc lengths in the photo; the decoded region covers a grid of the whole patch; the 0.4% trim is taken in page coordinates.
-- A valid curve has its points in order, at most a quarter of the edge length from the straight line, and gives a patch without folds inside the photo.
-- `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter, lies completely in the photo, and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
-- The suggestion is made before the page is added, so it never changes an outline that the user could have moved. It does not wait for the render gate.
+- A valid curve has its points in order, at most a quarter of the edge length from the straight line, and gives a patch without folds inside the photo. The test is the same for every turn. A stored outline that fails it is replaced by the default one; the rest of the scan is loaded.
+- `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter than a surface of little colour, covers 50 to 95% of the photo, has nothing next to it that differs from the surface (a part that would be cut off), and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
+- A new page is stored with the default outline first. The suggestion replaces only that one, so it never changes an outline that the user set. It does not wait for the render gate and is given up after 10 s.
 - A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
 - Draft version 2 added ids and curve points. Version 1 is read as it is; its page ids are the photo names.
 

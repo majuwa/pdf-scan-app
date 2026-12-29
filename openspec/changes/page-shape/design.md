@@ -9,5 +9,7 @@
 - The patch of decision 2 is built in the plane of the four corners and then mapped with the homography, so that a small curve does not change the perspective suddenly.
 - A traced edge keeps five points, not three: a bend next to the spine is not symmetric. The one handle in the middle moves the others with it. An edge is made straight by dragging it back or with "Straighten edges".
 - Edge detection segments the page by its difference from the colour of the photo's border and requires it to be brighter. Dark pages on light tables get no suggestion.
-- The suggestion runs before the page is added instead of updating a stored page.
+- A new page is stored first; the suggestion replaces only the default outline and is given up after 10 s.
+- To prefer no suggestion over a wrong one, the page must cover half of the photo, the surface must have little colour, and nothing next to the page may differ from the surface. Remaining limit: a large light box on a dull, dark page that fills the photo looks like a page on a table, and a part of a page in the surface's colour is not seen.
+- A stored outline that is not valid becomes the default outline on load instead of making the scan unreadable.
 

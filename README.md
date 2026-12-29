@@ -16,7 +16,7 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Runs on the device, asks for no permission, in English and German. Needs Android 15 or newer.
 
 ## Limits
-- The suggested outline was tested on generated pictures only, not on real photos. No suggestion is made for dark pages, busy surfaces, a page that reaches the photo edge or curved left and right edges; then set the outline by hand. A double page is suggested as one outline.
+- The suggested outline was tested on generated pictures only, not on real photos. No suggestion is made for dark pages, busy or colourful surfaces, a page that covers less than half of the photo or reaches its edge, a page with a dark or coloured part at its border (also a spread with a photo on one side) or curved left and right edges; then set the outline by hand. A plain double page is suggested as one outline. A large light box on a dull, dark page that fills the photo can still be taken for the page, and a part of a page in the colour of the surface is cut off.
 - Curves are flattened from the top and bottom edge only; text lines are not analysed. Glare is not removed.
 - Recognised text cannot be checked or edited, and can hold errors. Only Latin script is read. Text that does not run horizontally on the page is placed poorly.
 - The bundled recognition model makes the release APK about 33 MB (all three ABIs; 32-bit x86 is not supported).

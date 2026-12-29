@@ -94,7 +94,7 @@ fun EditorScreen(
                     OutlineActions(
                         page = page,
                         onStraighten = { update { it.copy(outline = it.outline.straightened()) } },
-                        onSplit = { viewModel.change { split(page.id) } },
+                        onSplit = { viewModel.change { split(page) } },
                     )
                 }
 

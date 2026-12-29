@@ -1,5 +1,6 @@
 package de.majuwa.android.pdfscan.draft
 
+import de.majuwa.android.pdfscan.imaging.Quad
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -101,7 +102,7 @@ class DraftStore(
             val version = headerJson.decodeFromString<Header>(text).version
             // Version 1 lacks only optional fields: page ids and curved edges.
             if (version in 1..Draft.VERSION) {
-                json.decodeFromString<Draft>(text).copy(version = Draft.VERSION).takeIf(::isUsable)
+                json.decodeFromString<Draft>(text).takeIf(::isUsable)?.let(::repaired)
             } else {
                 null
             }
@@ -112,11 +113,17 @@ class DraftStore(
             null
         }
 
-    /** Whether every page can be rendered and no name leads outside the folder. */
+    /** Whether the pages can be told apart and no name leads outside the folder. */
     private fun isUsable(draft: Draft): Boolean {
         val names = draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture)
         val uniqueIds = draft.pages.distinctBy { it.id }.size == draft.pages.size
-        return names.all(::isPlainName) && uniqueIds && draft.pages.all { it.outline.isValid() }
+        return names.all(::isPlainName) && uniqueIds
+    }
+
+    /** One bad outline must not cost the whole scan: that page gets the default one. */
+    private fun repaired(draft: Draft): Draft {
+        val pages = draft.pages.map { if (it.outline.isValid()) it else it.copy(outline = Quad.DEFAULT) }
+        return draft.copy(pages = pages, version = Draft.VERSION)
     }
 
     private fun write(draft: Draft) {
