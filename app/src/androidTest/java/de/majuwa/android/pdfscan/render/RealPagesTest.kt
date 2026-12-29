@@ -53,7 +53,7 @@ class RealPagesTest {
         var next = 0
         // The exporter asks for the pages in order. Each line has its own format, not the one of the draft.
         val exporter =
-            PdfExporter(results, { _, _ ->
+            PdfExporter(results, { _, _, _ ->
                 val entry = entries[next++]
                 render(renderer, entry, results, "%02d-%s".format(Locale.ROOT, next, entry.file.nameWithoutExtension))
                     .also { report += it.second }

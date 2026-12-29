@@ -1,5 +1,9 @@
 package de.majuwa.android.pdfscan.pdf
 
+import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.TextLine
+import de.majuwa.android.pdfscan.text.Word
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -63,6 +67,68 @@ class PdfToolsTest {
     @Test
     fun qpdfFindsNoError() {
         val report = run("qpdf", "--check", document().path)
+
+        assertTrue(report, !report.contains("warning", ignoreCase = true))
+    }
+
+    /** One A4 page with the words of [lines]. */
+    private fun textDocument(vararg lines: TextLine): File {
+        val file = folder.newFile("text.pdf")
+        file.outputStream().use { output ->
+            val writer = PdfWriter(output)
+            val jpeg = Base64.getDecoder().decode(JPEG)
+            writer.addPage(jpeg, 16, 24, 210.0, 297.0, PageText(lines.toList()))
+            writer.finish()
+        }
+        return file
+    }
+
+    private fun line(
+        top: Double,
+        vararg words: Pair<String, ClosedFloatingPointRange<Double>>,
+    ) = TextLine(words.map { (text, x) -> Word(text, Box(x.start, top, x.endInclusive, top + 0.03), 1f) })
+
+    private fun germanText() =
+        textDocument(
+            line(0.1, "Größe" to 0.1..0.3, "über" to 0.33..0.45, "alles" to 0.48..0.6),
+            line(0.2, "Zweite" to 0.1..0.35, "Zeile€" to 0.4..0.9),
+        )
+
+    @Test
+    fun pdftotextReadsTheWordsInOrder() {
+        val text = run("pdftotext", "-enc", "UTF-8", germanText().path, "-")
+
+        assertEquals("Größe über alles Zweite Zeile€", text.trim().split(Regex("\\s+")).joinToString(" "))
+    }
+
+    @Test
+    fun pdftotextFindsTheWordsAtTheirBoxes() {
+        val report = run("pdftotext", "-enc", "UTF-8", "-bbox", germanText().path, "-")
+
+        val found =
+            Regex("<word xMin=\"([\\d.]+)\" yMin=\"([\\d.]+)\" xMax=\"([\\d.]+)\" yMax=\"([\\d.]+)\">([^<]*)")
+                .findAll(report)
+                .associate { match -> match.groupValues[5] to match.groupValues.subList(1, 5).map { it.toDouble() } }
+        val width = 210.0 / 25.4 * 72
+        val height = 297.0 / 25.4 * 72
+        val expected =
+            mapOf(
+                "Größe" to listOf(0.1, 0.1, 0.3, 0.13),
+                "alles" to listOf(0.48, 0.1, 0.6, 0.13),
+                "Zeile€" to listOf(0.4, 0.2, 0.9, 0.23),
+            )
+        expected.forEach { (word, box) ->
+            val actual = checkNotNull(found[word]) { report }
+            box.zip(actual).forEachIndexed { side, (fraction, points) ->
+                val length = if (side % 2 == 0) width else height
+                assertEquals("$word, side $side", fraction * length, points, 1.0)
+            }
+        }
+    }
+
+    @Test
+    fun qpdfFindsNoErrorInTheTextLayer() {
+        val report = run("qpdf", "--check", germanText().path)
 
         assertTrue(report, !report.contains("warning", ignoreCase = true))
     }

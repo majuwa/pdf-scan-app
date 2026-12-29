@@ -4,6 +4,7 @@ import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.pdf.PdfWriter
+import de.majuwa.android.pdfscan.text.PageText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -36,14 +37,22 @@ class EncodedPage(
     val heightPx: Int,
     val widthMm: Double,
     val heightMm: Double,
+    val text: PageText = PageText(),
 )
+
+/** The text of page [page] (counted from 1) could not be read, so no file was written. */
+class RecognitionException(
+    val page: Int,
+    cause: OcrException,
+) : IOException("The text of page $page could not be read", cause)
 
 /**
  * Writes the scan to a file in [cacheDir] first and copies it to the target only when it is complete.
  */
 class PdfExporter(
     private val cacheDir: File,
-    private val renderPage: suspend (Page, PageFormat) -> EncodedPage,
+    /** The last argument says whether the text of the page is wanted. */
+    private val renderPage: suspend (Page, PageFormat, Boolean) -> EncodedPage,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Removes the files of exports that the system stopped. */
@@ -57,11 +66,14 @@ class PdfExporter(
 
     /**
      * Exports all pages of [draft]. [progress] gets the number of the page in work and the page count.
-     * When this fails or is cancelled, no unfinished file stays at [target] if it allows removal.
+     * With [withText] the PDF is searchable, and a page whose text cannot be read fails the export
+     * with a [RecognitionException]. When this fails or is cancelled, no unfinished file stays at
+     * [target] if it allows removal.
      */
     suspend fun export(
         draft: Draft,
         target: ExportTarget,
+        withText: Boolean = true,
         progress: (Int, Int) -> Unit,
     ) {
         var complete = false
@@ -73,7 +85,7 @@ class PdfExporter(
                     if (draft.pages.isEmpty()) throw IOException("The scan has no pages")
                     val file = File.createTempFile(CACHE_PREFIX, CACHE_SUFFIX, cacheDir)
                     cache = file
-                    write(draft, file, progress)
+                    write(draft, file, withText, progress)
                     target.open().also { opened = true }.use { copy(file, it) }
                     complete = true
                 } finally {
@@ -91,6 +103,7 @@ class PdfExporter(
     private suspend fun write(
         draft: Draft,
         file: File,
+        withText: Boolean,
         progress: (Int, Int) -> Unit,
     ) {
         file.outputStream().buffered().use { output ->
@@ -98,8 +111,20 @@ class PdfExporter(
             draft.pages.forEachIndexed { index, page ->
                 coroutineContext.ensureActive()
                 progress(index + 1, draft.pages.size)
-                val encoded = renderPage(page, draft.format)
-                writer.addPage(encoded.jpeg, encoded.widthPx, encoded.heightPx, encoded.widthMm, encoded.heightMm)
+                val encoded =
+                    try {
+                        renderPage(page, draft.format, withText)
+                    } catch (e: OcrException) {
+                        throw RecognitionException(index + 1, e)
+                    }
+                writer.addPage(
+                    encoded.jpeg,
+                    encoded.widthPx,
+                    encoded.heightPx,
+                    encoded.widthMm,
+                    encoded.heightMm,
+                    encoded.text,
+                )
             }
             writer.finish()
         }

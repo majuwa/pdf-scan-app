@@ -14,8 +14,8 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 
 ## Packages
 Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
-- `imaging`, `pdf`, `draft`: plain Kotlin without Android imports, tested on the JVM.
-- `render`: decoding, rendering, export. `ui`: Compose screens and the `ViewModel`.
+- `imaging`, `pdf`, `draft`, `text`: plain Kotlin without Android imports, tested on the JVM.
+- `render`: decoding, rendering, text recognition (ML Kit), export. `ui`: Compose screens and the `ViewModel`.
 
 ## Code
 - Kotlin, Jetpack Compose, Material 3, coroutines. Package `de.majuwa.android.pdfscan`.
@@ -26,6 +26,9 @@ Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
 
 ## Data
 - Never commit test scans, PDFs or API keys (`testdata/` is ignored).
+
+## Privacy
+- The merged manifest holds no network permission and nothing of ML Kit's `datatransport` usage reporting. Check `MergedManifestTest` after adding a library.
 
 ## LLM access
 - LLM calls go through OpenRouter with the user's own key, not the Anthropic API directly.

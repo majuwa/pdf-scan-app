@@ -2,6 +2,10 @@ package de.majuwa.android.pdfscan.render
 
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.TextLine
+import de.majuwa.android.pdfscan.text.Word
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -49,11 +53,13 @@ class PdfExporterTest {
 
     private fun exporter(
         jpegSize: Int = 3,
+        text: PageText = PageText(),
         render: suspend (Page) -> Unit = {},
-    ) = PdfExporter(temporary.root, { page, format ->
+    ) = PdfExporter(temporary.root, { page, format, withText ->
         render(page)
         rendered += page.photo
-        EncodedPage(ByteArray(jpegSize), 10, 14, format.shortMm, format.longMm)
+        val read = if (withText) text else PageText()
+        EncodedPage(ByteArray(jpegSize), 10, 14, format.shortMm, format.longMm, read)
     })
 
     private fun cached(): List<String> =
@@ -171,6 +177,57 @@ class PdfExporterTest {
 
         assertFalse(target.opened)
         assertFalse(target.deleted)
+        assertEquals(emptyList<String>(), cached())
+    }
+
+    private val words = PageText(listOf(TextLine(listOf(Word("Hi", Box(0.1, 0.1, 0.2, 0.2), 1f)))))
+
+    private fun export(
+        exporter: PdfExporter,
+        withText: Boolean = true,
+    ): String {
+        val target = FakeTarget()
+        runBlocking { exporter.export(draft, target, withText) { _, _ -> } }
+        return target.written.toString(Charsets.ISO_8859_1.name())
+    }
+
+    @Test
+    fun `the words of the pages get into the file`() {
+        val pdf = export(exporter(text = words))
+
+        assertEquals(3, Regex("<00480069> Tj").findAll(pdf).count())
+    }
+
+    @Test
+    fun `a page without words is exported without a text layer`() {
+        val pdf = export(exporter(text = PageText()))
+
+        assertTrue(pdf.contains("/Count 3"))
+        assertFalse(pdf.contains("/Font"))
+    }
+
+    @Test
+    fun `an export without text has none`() {
+        val pdf = export(exporter(text = words), withText = false)
+
+        assertFalse(pdf.contains(" Tj"))
+    }
+
+    @Test
+    fun `failed recognition names the page and leaves no file`() {
+        val target = FakeTarget()
+
+        val failure =
+            assertThrows(RecognitionException::class.java) {
+                runBlocking {
+                    exporter { if (it.photo == "b") throw OcrException("failed") }
+                        .export(draft, target) { _, _ -> }
+                }
+            }
+
+        assertEquals(2, failure.page)
+        assertFalse(target.opened)
+        assertTrue(target.deleted)
         assertEquals(emptyList<String>(), cached())
     }
 

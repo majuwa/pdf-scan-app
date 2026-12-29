@@ -7,7 +7,7 @@ How the app is tested. It was written for the change `capture-to-pdf` and covers
 | Level | Runs | Covers |
 |---|---|---|
 | A. Gate | JVM, CI | geometry, colour, PDF structure, draft, export logic |
-| B. PDF tools | JVM, skipped without `qpdf` / `pdfinfo` | the PDF is valid for other programs |
+| B. PDF tools | JVM, skipped without `qpdf` / `pdfinfo` / `pdftotext` | the PDF is valid for other programs |
 | C. Device tests | API 35 emulator or phone | decoding, rendering, export, UI controls |
 | D. Real pages | device, own photos | colour model, paper neutrality, proportions |
 | E. App walkthrough | device, by hand or `adb` | import, outline, preview, reorder, restart, export |
@@ -36,6 +36,11 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 | ID | Check | Pass |
 |---|---|---|
 | B1 | `qpdf --check` and `pdfinfo` on a generated three-page file | no error or warning, 3 pages, right sizes |
+| B3 | `pdftotext` and `pdftotext -bbox` on a page with German words | all words in order, each within 1 pt of its box |
+| B4 | merged manifest (JVM) and installed package (device) | no `android.permission.*`, nothing of `datatransport` |
+| C2 | device: recognise a rendered page with known words and export it | words read at their place, found in the PDF by `PdfRenderer` |
+| F2 | export German magazine pages in flight mode, search and copy in a PDF viewer | words found and highlighted where they are printed, umlauts right |
+| F3 | export twice, then `adb logcat` | no crash or repeated error from the removed reporting components |
 | B2 | the same on the PDF of the real pages | as B1, images unchanged |
 | C1 | all device tests | pass |
 | D1 | blank paper in the result, measured in at least three places of the page | channels at most 0.03 apart |

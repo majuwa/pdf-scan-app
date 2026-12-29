@@ -37,7 +37,7 @@ class PdfExportTest {
         val landscape = TestPhotos.writeJpeg(TestPhotos.quarters(1700, 1200), "landscape.jpg")
         val renderer = PageRenderer()
         val exporter =
-            PdfExporter(portrait.parentFile ?: error("no folder"), { page, format ->
+            PdfExporter(portrait.parentFile ?: error("no folder"), { page, format, _ ->
                 renderer.encode(TestPhotos.file(page.photo), page, format)
             })
         val output = TestPhotos.file("result.pdf")

@@ -5,4 +5,5 @@ class ScanActions(
     val takePhoto: () -> Unit,
     val addPhotos: () -> Unit,
     val exportPdf: () -> Unit,
+    val exportPdfWithoutText: () -> Unit,
 )

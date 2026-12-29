@@ -13,6 +13,7 @@ import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.Resampler
 import de.majuwa.android.pdfscan.imaging.trimmed
+import de.majuwa.android.pdfscan.text.PageText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -171,19 +172,40 @@ private class BitmapPixelSource(
     ) = bitmap.getPixels(destination, 0, width, left, top, width, height)
 }
 
-/** Renders [page] at full size and encodes it for the PDF. */
+/**
+ * Renders [page] at full size and encodes it for the PDF. With [ocr] its text is read too;
+ * without, the page has none.
+ */
 suspend fun PageRenderer.encode(
     photo: File,
     page: Page,
     format: PageFormat,
-): EncodedPage = render(photo, page, format).encode()
+    ocr: OcrEngine? = null,
+): EncodedPage {
+    // An abandoned recognition still holds its bitmap; there is room for one only.
+    ocr?.awaitIdle()
+    return render(photo, page, format).encode(ocr)
+}
 
-/** Encodes the page for the PDF and releases its bitmap. */
-suspend fun RenderedPage.encode(): EncodedPage =
+/** Encodes the page for the PDF, reads its text with [ocr] and releases its bitmap. */
+suspend fun RenderedPage.encode(ocr: OcrEngine? = null): EncodedPage =
     withContext(Dispatchers.Default) {
+        val widthPx = bitmap.width
+        val heightPx = bitmap.height
+        var handedOver = false
         try {
-            EncodedPage(encodeJpeg(bitmap), bitmap.width, bitmap.height, size.widthMm, size.heightMm)
+            // Encoded first, because the engine takes the bitmap over. Both see the same pixels.
+            val jpeg = encodeJpeg(bitmap)
+            ensureActive()
+            val text =
+                if (ocr == null) {
+                    PageText()
+                } else {
+                    handedOver = true
+                    ocr.read(bitmap)
+                }
+            EncodedPage(jpeg, widthPx, heightPx, size.widthMm, size.heightMm, text)
         } finally {
-            bitmap.recycle()
+            if (!handedOver) bitmap.recycle()
         }
     }

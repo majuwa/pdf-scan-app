@@ -7,7 +7,7 @@ Each entry becomes its own OpenSpec change. The order can change after the spike
 1. **`capture-to-pdf`** (built and archived; checks on a phone skipped): photos, manual outline, page format, colour correction, PDF. Offline.
 2. **Page edges and curved pages**: suggest the outline, trace curved edges, flatten with a Coons patch, handles for manual correction, split double pages. First likely use of OpenCV. Needs spikes A and B.
 3. **PDF import**: take the embedded images at native resolution, render the page only as a fallback.
-4. **Searchable PDF**: on-device OCR behind an interface, invisible text layer. Needs spike C.
+4. **`searchable-pdf`** (built): on-device ML Kit OCR behind an interface, invisible text layer. Spike C (comparison with other engines on real pages) is still open.
 5. **Glare mask and review report**: find glare on the original pixels, list affected areas and uncertain words. Needs spike D.
 6. **LLM reading through OpenRouter**: own key, consent before the first upload, crops only, two different runs, escalation, everything uncertain goes to the report. Needs spike E.
 7. **In-app camera and multi-shot merge**: CameraX, live hints for glare, blur and tilt, combine shots with different light positions.

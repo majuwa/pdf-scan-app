@@ -50,6 +50,10 @@
     <string name="export_title">PDF wird exportiert</string>
     <string name="export_page">Seite %1$d von %2$d</string>
 
+    <string name="unread_title">Text nicht erkannt</string>
+    <string name="unread_text">Die Texterkennung ist fehlgeschlagen auf Seite %1$d. Es wurde keine PDF geschrieben. Du kannst ohne Text exportieren; dann ist die PDF nicht durchsuchbar.</string>
+    <string name="unread_confirm">Ohne Text exportieren</string>
+
     <string name="message_photo_unreadable">Das Foto konnte nicht gelesen werden.</string>
     <string name="message_no_camera">Keine App auf diesem Gerät kann Fotos aufnehmen. Du kannst weiterhin Fotos hinzufügen.</string>
     <string name="message_no_picker">Keine App auf diesem Gerät kann das öffnen.</string>

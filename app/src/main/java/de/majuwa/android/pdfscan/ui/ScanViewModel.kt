@@ -10,9 +10,11 @@ import de.majuwa.android.pdfscan.draft.DraftStore
 import de.majuwa.android.pdfscan.draft.ScanSession
 import de.majuwa.android.pdfscan.draft.ScanState
 import de.majuwa.android.pdfscan.render.DocumentTarget
+import de.majuwa.android.pdfscan.render.MlKitOcrEngine
 import de.majuwa.android.pdfscan.render.PageRenderer
 import de.majuwa.android.pdfscan.render.PdfExporter
 import de.majuwa.android.pdfscan.render.PhotoDecoder
+import de.majuwa.android.pdfscan.render.RecognitionException
 import de.majuwa.android.pdfscan.render.encode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -28,6 +30,9 @@ private const val SCAN_FOLDER = "scan"
 /** The saved name of the photo that the camera app of this activity was asked to take. */
 private const val CAPTURE_KEY = "capture"
 
+/** Whether the export that waits for its location is to be searchable. */
+private const val TEXT_KEY = "text"
+
 /**
  * What all activities of the process share. Each activity has its own ViewModel, and a second copy
  * of the scan would overwrite the changes of the first.
@@ -37,9 +42,10 @@ private class SharedScan(
 ) {
     val session = ScanSession(DraftStore(File(application.filesDir, SCAN_FOLDER)), ::isReadable)
     val renderer = PageRenderer()
+    private val ocr = MlKitOcrEngine()
     val exporter =
-        PdfExporter(application.cacheDir, { page, format ->
-            renderer.encode(session.photoFile(page.photo), page, format)
+        PdfExporter(application.cacheDir, { page, format, withText ->
+            renderer.encode(session.photoFile(page.photo), page, format, ocr.takeIf { withText })
         })
 
     init {
@@ -104,6 +110,7 @@ class ScanViewModel(
     private val mutableMessage = MutableStateFlow<Message?>(null)
     private val mutableImporting = MutableStateFlow(false)
     private val mutableExport = MutableStateFlow<ExportProgress?>(null)
+    private val mutableUnreadPage = MutableStateFlow<Int?>(null)
 
     val images = PageImages(renderer, session::photoFile)
     val scan: StateFlow<ScanState> = session.state
@@ -111,6 +118,9 @@ class ScanViewModel(
     val message: StateFlow<Message?> = mutableMessage.asStateFlow()
     val importing: StateFlow<Boolean> = mutableImporting.asStateFlow()
     val export: StateFlow<ExportProgress?> = mutableExport.asStateFlow()
+
+    /** The page whose text could not be read, until the user answered. */
+    val unreadPage: StateFlow<Int?> = mutableUnreadPage.asStateFlow()
 
     init {
         viewModelScope.launch { session.load() }
@@ -173,18 +183,33 @@ class ScanViewModel(
         }
     }
 
+    /** Says how to export to the location that the user is about to choose. */
+    fun prepareExport(withText: Boolean) {
+        saved[TEXT_KEY] = withText
+        unreadPageShown()
+    }
+
+    fun unreadPageShown() {
+        mutableUnreadPage.value = null
+    }
+
     fun export(uri: Uri) {
+        val withText = saved.get<Boolean>(TEXT_KEY) ?: true
         val target = DocumentTarget(getApplication<Application>().contentResolver, uri)
         mutableExport.value = ExportProgress()
         exportJob =
             viewModelScope.launch {
                 try {
                     val draft = session.draft() ?: throw IOException("The scan cannot be read")
-                    exporter.export(draft, target) { page, count -> mutableExport.value = ExportProgress(page, count) }
+                    exporter.export(draft, target, withText) { page, count ->
+                        mutableExport.value = ExportProgress(page, count)
+                    }
                     report(Message.Exported)
                 } catch (e: CancellationException) {
                     report(Message.ExportCancelled)
                     throw e
+                } catch (e: RecognitionException) {
+                    mutableUnreadPage.value = e.page
                 } catch (ignored: IOException) {
                     report(Message.ExportFailed)
                 } catch (ignored: IllegalStateException) {
