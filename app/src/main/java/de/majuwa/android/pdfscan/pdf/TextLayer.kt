@@ -37,20 +37,30 @@ internal fun textOperators(
     val operators = StringBuilder()
     text.lines.forEach { line ->
         val words = line.words.mapNotNull { written(it) }
+        if (words.isEmpty()) return@forEach
+        // One size and baseline for the line: word boxes differ with ascenders and descenders, and
+        // readers would take words at different heights for different lines.
+        val size = median(words.map { it.word.box.bottom - it.word.box.top }) * height
+        val baseline = (1 - median(words.map { it.word.box.bottom })) * height
         words.forEachIndexed { index, written ->
             val box = written.word.box
-            val size = (box.bottom - box.top) * height
             val boxWidth = (box.right - box.left) * width
             // Stretched so that the word spans its box; the space after it is not part of the box.
             val stretch = PERCENT * boxWidth / (written.text.length * GLYPH_WIDTH / THOUSAND * size)
             val space = if (index < words.lastIndex) " " else ""
             operators
                 .append("/$FONT_NAME ${number(size)} Tf ${number(stretch)} Tz ")
-                .append("1 0 0 1 ${number(box.left * width)} ${number((1 - box.bottom) * height)} Tm ")
+                .append("1 0 0 1 ${number(box.left * width)} ${number(baseline)} Tm ")
                 .append("<${hex(written.text + space)}> Tj\n")
         }
     }
     return if (operators.isEmpty()) "" else "BT\n3 Tr\n${operators}ET"
+}
+
+/** The middle value, or the mean of the two middle ones; [values] is not empty. */
+private fun median(values: List<Double>): Double {
+    val sorted = values.sorted()
+    return (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
 }
 
 private fun written(word: Word): Written? {

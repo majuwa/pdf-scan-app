@@ -127,6 +127,29 @@ class PdfToolsTest {
     }
 
     @Test
+    fun pdftotextKeepsWordsOfDifferentHeightsInOneLine() {
+        fun word(
+            text: String,
+            left: Double,
+            top: Double,
+            bottom: Double,
+        ) = Word(text, Box(left, top, left + 0.15, bottom), 1f)
+        val line =
+            TextLine(
+                listOf(
+                    word("an", 0.1, 0.112, 0.130),
+                    word("Tag", 0.27, 0.100, 0.138),
+                    word("je", 0.44, 0.104, 0.138),
+                    word("nun", 0.61, 0.112, 0.130),
+                ),
+            )
+
+        val text = run("pdftotext", "-enc", "UTF-8", textDocument(line).path, "-")
+
+        assertEquals(text, listOf("an Tag je nun"), text.lines().map { it.trim() }.filter { it.isNotEmpty() })
+    }
+
+    @Test
     fun qpdfFindsNoErrorInTheTextLayer() {
         val report = run("qpdf", "--check", germanText().path)
 

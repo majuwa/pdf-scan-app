@@ -24,6 +24,8 @@ class MlKitOcrEngine : OcrEngine {
 
     override suspend fun awaitIdle() = slot.awaitIdle()
 
+    override suspend fun waitBriefly() = slot.waitBriefly()
+
     override suspend fun read(bitmap: Bitmap): PageText {
         val width = bitmap.width
         val height = bitmap.height
@@ -31,25 +33,20 @@ class MlKitOcrEngine : OcrEngine {
             bitmap.recycle()
             return PageText()
         }
+        // The slot turns what is thrown here into an OcrException and frees the bitmap.
         return slot.run(release = bitmap::recycle) { done ->
-            try {
-                recognizer
-                    .process(InputImage.fromBitmap(bitmap, 0))
-                    // Not on the main thread, which is the default.
-                    .addOnCompleteListener(Executor { it.run() }) { task ->
-                        val failure = task.exception
-                        done(
-                            when {
-                                task.isSuccessful -> Result.success(task.result.toPageText(width, height))
-                                else -> Result.failure(failure ?: OcrException("Recognition was cancelled"))
-                            },
-                        )
-                    }
-            } catch (e: IllegalStateException) {
-                throw OcrException("Recognition could not start", e)
-            } catch (e: IllegalArgumentException) {
-                throw OcrException("Recognition could not start", e)
-            }
+            recognizer
+                .process(InputImage.fromBitmap(bitmap, 0))
+                // Not on the main thread, which is the default.
+                .addOnCompleteListener(Executor { it.run() }) { task ->
+                    // Always reports the end, also when reading the result throws: else the slot stays taken.
+                    done(
+                        runCatching {
+                            if (!task.isSuccessful) throw task.exception ?: OcrException("Recognition was cancelled")
+                            task.result.toPageText(width, height)
+                        },
+                    )
+                }
         }
     }
 }

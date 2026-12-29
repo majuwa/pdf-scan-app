@@ -44,6 +44,22 @@ class TextLayerTest {
     }
 
     @Test
+    fun `the words of a line share one size and baseline, taken from the middle`() {
+        val result =
+            operators(
+                word("ace", Box(0.1, 0.22, 0.2, 0.25)),
+                word("Tal", Box(0.3, 0.20, 0.4, 0.25)),
+                word("gyp", Box(0.5, 0.22, 0.6, 0.27)),
+            )
+
+        // Heights 6, 10 and 10 points; bottoms 0.25, 0.25 and 0.27.
+        val matrices = Regex("/F0 (\\S+) Tf \\S+ Tz 1 0 0 1 (\\S+) (\\S+) Tm").findAll(result).toList()
+        assertEquals(listOf("10.0000", "10.0000", "10.0000"), matrices.map { it.groupValues[1] })
+        assertEquals(listOf("10.0000", "30.0000", "50.0000"), matrices.map { it.groupValues[2] })
+        assertEquals(listOf("150.0000", "150.0000", "150.0000"), matrices.map { it.groupValues[3] })
+    }
+
+    @Test
     fun `a space follows each word but the last and does not count for the width`() {
         val result = operators(word("Hi"), word("Du"))
 

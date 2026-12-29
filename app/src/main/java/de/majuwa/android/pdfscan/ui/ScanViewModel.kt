@@ -45,7 +45,7 @@ private class SharedScan(
     private val ocr = MlKitOcrEngine()
     val exporter =
         PdfExporter(application.cacheDir, { page, format, withText ->
-            renderer.encode(session.photoFile(page.photo), page, format, ocr.takeIf { withText })
+            renderer.encode(session.photoFile(page.photo), page, format, ocr, withText)
         })
 
     init {
