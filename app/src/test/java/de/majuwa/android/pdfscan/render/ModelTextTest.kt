@@ -130,4 +130,20 @@ class ModelTextTest {
 
         assertEquals(listOf("draft.json"), folder.list().orEmpty().sorted())
     }
+
+    @Test
+    fun `no pictures are cut for a plan of another rendering`() {
+        val session = session()
+        val page = session.withPage()
+        val plan = planned(session)
+        val builder = ReportBuilder({ p, _ -> reading(p) }, { p, _ -> reading(p) }, session::storeReading)
+        val pages = SessionPages(session, PageRenderer(), builder)
+        runBlocking {
+            assertEquals(true, pages.isCurrent(page.id, plan.renderKey))
+            session.edit { it.update(page.id) { old -> old.copy(quarterTurns = 1) } }
+
+            assertEquals(false, pages.isCurrent(page.id, plan.renderKey))
+            assertNull(pages.crops(page.id, plan.renderKey, plan.regions.map { it.region }))
+        }
+    }
 }

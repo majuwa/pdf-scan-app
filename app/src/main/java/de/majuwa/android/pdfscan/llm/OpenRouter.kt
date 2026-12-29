@@ -29,6 +29,12 @@ enum class Refusal {
     /** 401 or 403: the key is wrong or not allowed. */
     KEY,
 
+    /** 403 from moderation: the service refuses this content. */
+    FLAGGED,
+
+    /** The page looks different by now, so nothing is sent for it. */
+    CHANGED,
+
     /** 402: no credit left. */
     CREDIT,
 
@@ -114,11 +120,14 @@ class OpenRouter(
         step: Step,
         model: String,
         budget: CallBudget,
+        /** Asked before every request, also before a retry. */
+        wanted: suspend () -> Boolean = { true },
         store: suspend (Answer) -> Unit,
     ): Refusal? {
         val request = HttpRequest("$BASE_URL/chat/completions", headers(key), body)
         var retries = 0
         while (true) {
+            if (!wanted()) return Refusal.CHANGED
             if (!budget.take()) return Refusal.LIMIT
             val attempt = attempt(request) { handle(it, step, model, store) }
             if (attempt is Attempt.Done) return attempt.refusal
@@ -179,8 +188,8 @@ class OpenRouter(
     ): Attempt {
         val response = result.getOrNull()
         if (response != null) return handle(response)
-        val timedOut = result.exceptionOrNull() is TransportTimeoutException
-        return Attempt.Done(if (timedOut) Refusal.FAILED else Refusal.OFFLINE)
+        val sent = result.exceptionOrNull() is RequestSentException
+        return Attempt.Done(if (sent) Refusal.FAILED else Refusal.OFFLINE)
     }
 
     private suspend fun handle(
@@ -193,7 +202,7 @@ class OpenRouter(
             OK -> received(response.body, step, model, store)
             408, 429, 529 -> Attempt.Again(response.retryAfterSeconds, Refusal.BUSY)
             503 -> Attempt.Again(response.retryAfterSeconds, Refusal.NO_MODEL)
-            else -> Attempt.Done(refusal(response.status))
+            else -> Attempt.Done(refusal(response.status, parse(response.body)?.get("error") as? JsonObject))
         }
 
     /** Stores the answer in a successful response, which can also be an error. */
@@ -206,18 +215,20 @@ class OpenRouter(
         val root = parse(body)
         val choice = (root?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject
         val error = root?.get("error") as? JsonObject ?: choice?.get("error") as? JsonObject
-        if (error != null || choice == null) return Attempt.Done(refusalIn(error))
+        val failed = error != null || choice == null
         val answer =
             Answer(
                 step = step,
                 model = model,
-                content = (choice["message"] as? JsonObject)?.text("content").orEmpty(),
-                finishReason = choice.text("finish_reason"),
-                cost = (root["usage"] as? JsonObject)?.number("cost") ?: 0.0,
+                content = (choice?.get("message") as? JsonObject)?.text("content").orEmpty(),
+                finishReason = if (failed) FAILED_ANSWER else choice.text("finish_reason"),
+                cost = (root?.get("usage") as? JsonObject)?.number("cost") ?: 0.0,
             )
+        // An error can be billed too: its cost and what arrived are kept.
+        val worthKeeping = !failed || answer.cost > 0 || answer.content.isNotEmpty()
         return try {
-            store(answer)
-            Attempt.Done(null)
+            if (worthKeeping) store(answer)
+            Attempt.Done(if (failed) refusalIn(error) else null)
         } catch (ignored: IOException) {
             Attempt.Done(Refusal.SAVE)
         }
@@ -226,18 +237,25 @@ class OpenRouter(
 
 private fun refusalIn(error: JsonObject?): Refusal {
     val code = (error?.get("code") as? JsonPrimitive)?.intOrNull
-    return if (code == null) Refusal.FAILED else refusal(code)
+    return if (code == null) Refusal.FAILED else refusal(code, error)
 }
 
-private fun refusal(status: Int): Refusal =
-    when (status) {
-        401, 403 -> Refusal.KEY
+private fun refusal(
+    status: Int,
+    error: JsonObject? = null,
+): Refusal {
+    val metadata = error?.get("metadata") as? JsonObject
+    val moderated = metadata != null && ("reasons" in metadata || "flagged_input" in metadata)
+    return when (status) {
+        403 -> if (moderated) Refusal.FLAGGED else Refusal.KEY
+        401 -> Refusal.KEY
         402 -> Refusal.CREDIT
         404, 503 -> Refusal.NO_MODEL
         400, 413, 422 -> Refusal.REJECTED
         408, 429, 529 -> Refusal.BUSY
         else -> Refusal.FAILED
     }
+}
 
 private fun parse(body: String): JsonObject? =
     try {

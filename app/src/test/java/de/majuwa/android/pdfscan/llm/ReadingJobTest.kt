@@ -21,8 +21,14 @@ class ReadingJobTest {
                     ModelPage(id, text, emptyList(), chooseRegions(text, emptyList(), emptyList()))
                 }
 
+            override suspend fun isCurrent(
+                id: String,
+                renderKey: String,
+            ) = models[id]?.renderKey == renderKey
+
             override suspend fun crops(
                 id: String,
+                renderKey: String,
                 regions: List<Region>,
             ) = regions.map { RegionCrops(listOf(byteArrayOf(1)), listOf(byteArrayOf(2))) }
 

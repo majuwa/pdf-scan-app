@@ -114,7 +114,7 @@ class OpenRouterTest {
 
             assertEquals(Refusal.FAILED, complete(transport))
         }
-        val timeout = FakeTransport { Result.failure(TransportTimeoutException()) }
+        val timeout = FakeTransport { Result.failure(RequestSentException()) }
         assertEquals(Refusal.FAILED, complete(timeout))
         assertEquals(1, timeout.requests.size)
         assertEquals(Refusal.OFFLINE, complete(FakeTransport { Result.failure(IOException()) }))
@@ -162,7 +162,7 @@ class OpenRouterTest {
 
         assertEquals("length", stored.single().finishReason)
         assertEquals(0.5, stored.single().cost, 0.0)
-        assertFalse(usable(stored.single(), 0))
+        assertFalse(usable(stored.single(), emptyList()))
     }
 
     @Test

@@ -19,24 +19,32 @@ data class Corrected(
 /** The recognised text with what the models read put in. */
 fun ModelPage.corrected(): Corrected {
     val results = regions.map { it to if (it.skipped) null else decide(base, glare, it) }
-    val replaced = mutableMapOf<Int, List<ReadWord>>()
+    val replaced = mutableMapOf<Int, List<List<ReadWord>>>()
     val added = mutableListOf<List<ReadWord>>()
     results.forEach { (reading, result) ->
         if (result == null) return@forEach
-        val byLine = result.words.groupBy { it.line }
-        if (reading.region.lines.isEmpty()) {
-            added += byLine.entries.sortedBy { it.key }.map { it.value }
+        val byLine =
+            result.words
+                .groupBy { it.line }
+                .entries
+                .sortedBy { it.key }
+                .map { it.value }
+        val lines = reading.region.lines
+        if (lines.isEmpty()) {
+            added += byLine
         } else {
-            reading.region.lines.forEach { replaced[it] = byLine[it].orEmpty() }
+            // The lines of an area follow each other, so all of its text goes where the first was.
+            lines.forEach { replaced[it] = emptyList() }
+            replaced[lines.first()] = byLine
         }
     }
     val newBlock = (base.lines.maxOfOrNull { it.block } ?: -1) + 1
     val lines =
-        base.lines.mapIndexed { index, line ->
+        base.lines.flatMapIndexed { index, line ->
             val words =
                 replaced[index]
-                    ?: line.words.map { ReadWord(it, index, it.isUncertain(glare)) }
-            line.block to words
+                    ?: listOf(line.words.map { ReadWord(it, index.toDouble(), it.isUncertain(glare)) })
+            words.map { line.block to it }
         } + added.map { newBlock to it }
     val filled = lines.filter { it.second.isNotEmpty() }
     return Corrected(
@@ -61,14 +69,19 @@ internal fun ModelPage.nextStep(
     unavailable: Set<Step>,
 ): Step? {
     if (reading.skipped) return null
-    val words = ocrWords(base, reading.region).size
-    val firstReadings = listOf(Step.FIRST, Step.SECOND)
-    for (step in firstReadings) {
-        val answer = reading.answer(step) ?: return step.takeIf { it !in unavailable }
-        if (!usable(answer, words)) return null
+    val words = ocrWords(base, reading.region)
+
+    // A truncated answer is asked for once more, with a higher limit.
+    fun due(step: Step): Boolean {
+        val answers = reading.answers(step)
+        val truncatedOnce = answers.size == 1 && answers.single().finishReason == TRUNCATED
+        return step !in unavailable && (answers.isEmpty() || truncatedOnce)
+    }
+    for (step in listOf(Step.FIRST, Step.SECOND)) {
+        val answer = reading.answer(step)
+        if (answer == null || !usable(answer, words)) return step.takeIf(::due)
     }
     if (decide(base, glare, reading)?.open != true) return null
     // Opus has no endpoint without data retention.
-    val stronger = listOfNotNull(Step.SONNET, Step.OPUS.takeUnless { strict })
-    return stronger.firstOrNull { reading.answer(it) == null && it !in unavailable }
+    return listOfNotNull(Step.SONNET, Step.OPUS.takeUnless { strict }).firstOrNull(::due)
 }

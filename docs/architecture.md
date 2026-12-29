@@ -86,10 +86,10 @@ Preview and export use the same renderer at different sizes. The paper white alw
 ## Reading with a model
 
 - `chooseRegions` picks uncertain OCR lines (merged within their block, at most 12 lines) across the width of the block, and glare without words. At most 12 areas and 60 % of a page; glare first.
-- The plan of a page (`ModelPage`: render key, recognised text it was made from, areas, answers) is stored as `model-<pageId>.json`, written only through `ScanSession` while the page still has that key. It is made once per rendering, so nothing is asked twice. The corrected text is computed from it (`corrected()`), by the report and the export alike.
+- The plan of a page (`ModelPage`: render key, recognised text it was made from, areas, answers) is stored as `model-<pageId>.json`, written only through `ScanSession` while the page still has that key. It is made once per rendering, so nothing is asked twice. A run names the render keys that it counted and sends nothing for a page that changed. The corrected text is computed from it (`corrected()`), by the report and the export alike.
 - `crops` renders without colour correction and sheen reduction, cuts all areas, releases the bitmap, then blanks, scales and encodes (colour and CLAHE grey). No gate or bitmap is held during requests.
-- `ReadingJob` asks one request at a time, at most 40 per run. `OpenRouter` stores a received answer also when the caller is cancelled. Retries: 408, 429, 503, 529, three times, `Retry-After` up to 60 s. Never after a timeout, 502 or 524.
-- `decide` aligns the two readings with each other and with the OCR words. Edge text without an OCR counterpart is dropped from the text and listed. A word is settled by a stronger model only when it agrees with an earlier unmarked reading.
+- `ReadingJob` asks one request at a time, at most 40 per run. `OpenRouter` stores a received answer also when the caller is cancelled. Retries: 408, 429, 503, 529, three times, `Retry-After` up to 60 s. Never after a failure once the body was sent, 502 or 524. A truncated answer is asked for once more.
+- `decide` aligns the two readings with each other and with the OCR words. Answers that the recognition does not confirm, and refusals, are unusable. At the edges only chatter is dropped; lines that OCR missed are placed in the hidden glare parts. A word is settled by a stronger model only when it agrees with an earlier unmarked reading.
 - `ReadingRun` is one per process (`SharedScan`), with its own scope. It ends with the process.
 - The key is never in a saved instance state, an exception message or a `toString`. `UrlTransport` follows no redirects and uses fixed-length streaming, so the platform does not send a POST twice.
 

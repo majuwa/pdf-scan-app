@@ -129,7 +129,7 @@ internal fun refusalText(refusal: Refusal): Int =
         Refusal.OFFLINE -> R.string.refusal_offline
         Refusal.BUSY -> R.string.refusal_busy
         Refusal.NO_MODEL -> R.string.refusal_no_model
-        Refusal.REJECTED, Refusal.FAILED -> R.string.refusal_failed
+        Refusal.REJECTED, Refusal.FAILED, Refusal.FLAGGED, Refusal.CHANGED -> R.string.refusal_failed
         Refusal.LIMIT -> R.string.refusal_limit
         Refusal.SAVE -> R.string.message_save_failed
     }
