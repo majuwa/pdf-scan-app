@@ -50,6 +50,7 @@
     <string name="bend_bottom_in">Bend bottom edge inwards</string>
     <string name="result_description">Preview of the finished page</string>
     <string name="correct_colours">Correct colours</string>
+    <string name="reduce_glare">Reduce glare</string>
     <string name="correction_uneven">Uneven light corrected</string>
     <string name="correction_uniform">One uniform correction used</string>
     <string name="correction_none">No paper found, colours unchanged</string>
@@ -78,6 +79,7 @@
     <string name="report_note">Words that were not recognised at all cannot be listed. Where glare hides them, only the glare area is listed.</string>
     <string name="report_nothing">Nothing to check</string>
     <string name="report_text_unread">The text of this page could not be read.</string>
+    <string name="report_glare_unjudged">Glare could not be judged on this page: the paper is too bright.</string>
     <string name="report_page_unread">This page could not be checked.</string>
     <string name="report_shortened">The report was shortened here.</string>
     <string name="report_glare">Glare: %1$s, %2$s</string>

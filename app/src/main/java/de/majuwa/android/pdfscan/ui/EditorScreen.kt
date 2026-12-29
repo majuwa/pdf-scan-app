@@ -102,9 +102,7 @@ fun EditorScreen(
                 }
 
                 EditorView.RESULT -> {
-                    ResultView(viewModel.images, page, draft.format, Modifier.weight(1f)) { on ->
-                        update { it.copy(correction = on) }
-                    }
+                    ResultView(viewModel.images, page, draft.format, Modifier.weight(1f), update)
                 }
             }
         }
@@ -153,7 +151,7 @@ private fun ResultView(
     page: Page,
     format: PageFormat,
     modifier: Modifier,
-    onCorrection: (Boolean) -> Unit,
+    update: ((Page) -> Page) -> Unit,
 ) {
     val state by loaded(page to format) { images.preview(page, format) }
     val shown = state
@@ -185,17 +183,27 @@ private fun ResultView(
                 textAlign = TextAlign.Center,
             )
         }
-        Row(
-            Modifier
-                .heightIn(min = 56.dp)
-                .toggleable(page.correction, role = Role.Switch, onValueChange = onCorrection)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(stringResource(R.string.correct_colours))
-            Switch(checked = page.correction, onCheckedChange = null)
-        }
+        SwitchRow(R.string.correct_colours, page.correction) { on -> update { it.copy(correction = on) } }
+        SwitchRow(R.string.reduce_glare, page.reduceGlare) { on -> update { it.copy(reduceGlare = on) } }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    label: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .heightIn(min = 56.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(label))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

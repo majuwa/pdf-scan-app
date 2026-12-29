@@ -4,7 +4,7 @@ Text under glare is read wrongly or not at all, and the user cannot tell where t
 ## What Changes
 - A glare mask computed from the original pixels of each page.
 - A review report: per page the glare areas and the words that are uncertain.
-- Mild sheen is reduced inside the glare mask, as in the manual trial; destroyed areas are left as they are and listed.
+- Mild sheen can be reduced inside the glare mask, as in the manual trial; this is off unless the user switches it on for a page. Destroyed areas are left as they are and listed.
 
 Out of scope: filling destroyed areas, inpainting, multi-shot merge, editing words, LLM reading.
 

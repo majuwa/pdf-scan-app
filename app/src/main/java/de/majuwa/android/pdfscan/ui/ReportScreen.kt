@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ private class ResourceWords(
     override val note get() = resources.getString(R.string.report_note)
     override val nothingFound get() = resources.getString(R.string.report_nothing)
     override val textUnread get() = resources.getString(R.string.report_text_unread)
+    override val glareUnjudged get() = resources.getString(R.string.report_glare_unjudged)
     override val pageUnread get() = resources.getString(R.string.report_page_unread)
     override val shortened get() = resources.getString(R.string.report_shortened)
 
@@ -90,6 +92,7 @@ private class ResourceWords(
 fun ReportScreen(
     viewModel: ScanViewModel,
     actions: ScanActions,
+    scroll: LazyListState,
     messages: @Composable () -> Unit,
 ) {
     val state by viewModel.reportState.collectAsStateWithLifecycle()
@@ -125,6 +128,7 @@ fun ReportScreen(
                     Pages(
                         shown.pages,
                         words,
+                        scroll,
                     ) { viewModel.show(Screen.Editor(it, fromReport = true)) }
                 }
             }
@@ -158,9 +162,11 @@ private fun Working(
 private fun Pages(
     pages: List<PageReport>,
     words: ReportWords,
+    scroll: LazyListState,
     onOpen: (String) -> Unit,
 ) {
     LazyColumn(
+        state = scroll,
         modifier = Modifier.widthIn(max = REPORT_WIDTH).fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

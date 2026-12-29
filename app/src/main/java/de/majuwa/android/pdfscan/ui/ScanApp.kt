@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarHost
@@ -18,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -42,13 +44,16 @@ fun ScanApp(
         val draft = (scan as? ScanState.Ready)?.draft
         val editor = screen as? Screen.Editor
         val page = draft?.pages?.firstOrNull { it.id == editor?.page }
+        // Kept while a page opened from the report is shown; new for each visit from the page list.
+        val reportScroll =
+            rememberSaveable(screen == Screen.Pages, saver = LazyListState.Saver) { LazyListState() }
         if (draft != null && editor != null && page != null) {
             val back = if (editor.fromReport) Screen.Report else Screen.Pages
             BackHandler { viewModel.show(back) }
             EditorScreen(viewModel, draft, page, editor, messages)
         } else if (screen == Screen.Report) {
             BackHandler { viewModel.show(Screen.Pages) }
-            ReportScreen(viewModel, actions, messages)
+            ReportScreen(viewModel, actions, reportScroll, messages)
         } else {
             PageListScreen(viewModel, scan, actions, messages)
         }

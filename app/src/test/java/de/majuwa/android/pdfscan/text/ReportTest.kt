@@ -9,6 +9,7 @@ private object Words : ReportWords {
     override val note = "Missing words are not listed."
     override val nothingFound = "Nothing"
     override val textUnread = "No text"
+    override val glareUnjudged = "Not judged"
     override val pageUnread = "Not checked"
     override val shortened = "..."
 
@@ -56,6 +57,25 @@ class ReportTest {
         assertEquals(Checked.ALL, page.checked)
         assertEquals(listOf(Position(Vertical.BOTTOM, Horizontal.RIGHT)), page.areas)
         assertEquals(listOf(UncertainLine("under glare", listOf("glare"))), page.lines)
+    }
+
+    @Test
+    fun `a word in the box around an area but not in the area is certain`() {
+        val glare = GlareAreas(GLARE_VERSION, listOf(Box(0.0, 0.0, 1.0, 1.0)), listOf(Box(0.0, 0.0, 0.2, 1.0)))
+        val text = PageText(listOf(TextLine(listOf(word("under", 0.1, 0.5), word("beside", 0.5, 0.5)))))
+
+        val page = PageReport.of("id", 1, PageReading("key", Recognition(OCR_VERSION, text), glare))
+
+        assertEquals(listOf("under"), page.lines.single().words)
+        assertEquals(listOf(Position(Vertical.MIDDLE, Horizontal.CENTRE)), page.areas)
+    }
+
+    @Test
+    fun `a page on which glare cannot be judged says so`() {
+        val glare = GlareAreas(GLARE_VERSION, emptyList(), judged = false)
+        val page = PageReport.of("id", 1, PageReading("key", Recognition(OCR_VERSION, PageText()), glare))
+
+        assertEquals(listOf("Not judged"), page.sentences(Words))
     }
 
     @Test

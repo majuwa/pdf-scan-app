@@ -142,7 +142,7 @@ class DraftStore(
         try {
             val text = draftFile.readText()
             val version = headerJson.decodeFromString<Header>(text).version
-            // Version 1 lacks only optional fields: page ids and curved edges.
+            // Older versions lack only optional fields: page ids, curved edges and the glare reduction.
             if (version in 1..Draft.VERSION) {
                 json.decodeFromString<Draft>(text).takeIf(::isUsable)?.let(::repaired)
             } else {

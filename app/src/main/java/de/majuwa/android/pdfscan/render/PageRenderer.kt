@@ -9,6 +9,7 @@ import de.majuwa.android.pdfscan.imaging.GlareDetector
 import de.majuwa.android.pdfscan.imaging.GlareMask
 import de.majuwa.android.pdfscan.imaging.PageArea
 import de.majuwa.android.pdfscan.imaging.PageFormat
+import de.majuwa.android.pdfscan.imaging.PageRect
 import de.majuwa.android.pdfscan.imaging.PageSize
 import de.majuwa.android.pdfscan.imaging.PaperEstimator
 import de.majuwa.android.pdfscan.imaging.PaperField
@@ -86,7 +87,7 @@ class PageRenderer(
                         .trimmed()
                 val size = PageSize.of(area, source.uprightWidth, source.uprightHeight, format)
                 // Estimated first, so that its bitmap is gone before the large one is decoded.
-                val analysis = analyse(source, area, size, page.correction)
+                val analysis = analyse(source, area, size, page)
                 ensureActive()
 
                 val scale = minOf(1.0, (maxEdge ?: Int.MAX_VALUE).toDouble() / maxOf(size.widthPx, size.heightPx))
@@ -169,7 +170,7 @@ class PageRenderer(
         source: Photo,
         area: PageArea,
         size: PageSize,
-        correction: Boolean,
+        page: Page,
     ): Analysis {
         val longMm = maxOf(size.widthMm, size.heightMm)
         val width = (size.widthMm / longMm * ANALYSIS_EDGE).roundToInt()
@@ -179,9 +180,9 @@ class PageRenderer(
         withPagePixels(source, area, size.sourceDpi / dpi, width, height) { it.fill(0, height, pixels) }
         val glare = GlareDetector.detect(pixels, width, height)
         return Analysis(
-            paper = if (correction) PaperEstimator.estimate(pixels, width, height) else null,
+            paper = if (page.correction) PaperEstimator.estimate(pixels, width, height) else null,
             glare = glare,
-            sheen = if (correction) SheenReduction.of(pixels, glare) else null,
+            sheen = if (page.reduceGlare) SheenReduction.of(pixels, glare) else null,
         )
     }
 
@@ -265,6 +266,8 @@ suspend fun RenderedPage.encode(ocr: OcrEngine? = null): EncodedPage =
         }
     }
 
+private fun PageRect.box() = Box(left, top, right, bottom)
+
 /**
  * Renders [page] at full size, as for the export, and reads its glare areas and its text. When only
  * the recognition of this page fails, the reading has no text. Throws [OcrException] when an earlier
@@ -278,12 +281,18 @@ suspend fun PageRenderer.read(
 ): PageReading {
     ocr.awaitIdle()
     val rendered = render(photo, page, format)
-    val glare = rendered.glare.areas().map { Box(it.left, it.top, it.right, it.bottom) }
+    val glare =
+        GlareAreas(
+            GLARE_VERSION,
+            areas = rendered.glare.areas().map(PageRect::box),
+            covered = rendered.glare.runs().map(PageRect::box),
+            judged = rendered.glare.judged,
+        )
     val recognition =
         try {
             Recognition(OCR_VERSION, ocr.read(rendered.bitmap))
         } catch (ignored: OcrException) {
             null
         }
-    return PageReading(page.renderKey(format), recognition, GlareAreas(GLARE_VERSION, glare))
+    return PageReading(page.renderKey(format), recognition, glare)
 }

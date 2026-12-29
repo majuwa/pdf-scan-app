@@ -2,6 +2,7 @@ package de.majuwa.android.pdfscan.render
 
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.text.Box
 import de.majuwa.android.pdfscan.text.Checked
 import de.majuwa.android.pdfscan.text.GLARE_VERSION
 import de.majuwa.android.pdfscan.text.GlareAreas
@@ -9,6 +10,8 @@ import de.majuwa.android.pdfscan.text.OCR_VERSION
 import de.majuwa.android.pdfscan.text.PageReading
 import de.majuwa.android.pdfscan.text.PageText
 import de.majuwa.android.pdfscan.text.Recognition
+import de.majuwa.android.pdfscan.text.TextLine
+import de.majuwa.android.pdfscan.text.Word
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -69,6 +72,31 @@ class ReportBuilderTest {
         val pages = runBlocking { builder.build(draft) { _, _ -> } }
 
         assertEquals(listOf(Checked.NOTHING, Checked.NOTHING, Checked.ALL), pages.map { it.checked })
+    }
+
+    @Test
+    fun `a failed re-read keeps the text that is still good`() {
+        val word = Word("kept", Box(0.1, 0.1, 0.2, 0.2), 0.1f)
+        val text = Recognition(OCR_VERSION, PageText(listOf(TextLine(listOf(word)))))
+        val old = PageReading("a", text, GlareAreas(0, emptyList()))
+        val kept = mutableListOf<PageReading>()
+        val withoutText =
+            ReportBuilder(
+                { _, _ -> old },
+                { _, _ -> complete("a").copy(recognition = null) },
+                { _, made -> kept += made },
+            )
+        val unreadable =
+            ReportBuilder({ _, _ -> old }, { _, _ -> throw IOException("gone") }, { _, made -> kept += made })
+        val one = Draft(listOf(Page("a")))
+
+        val page = runBlocking { withoutText.build(one) { _, _ -> } }.single()
+
+        assertEquals(Checked.ALL, page.checked)
+        assertEquals(text, kept.single().recognition)
+        // Without a current glare part nothing can be said, and the stored reading stays as it is.
+        assertEquals(Checked.NOTHING, runBlocking { unreadable.build(one) { _, _ -> } }.single().checked)
+        assertEquals(1, kept.size)
     }
 
     @Test

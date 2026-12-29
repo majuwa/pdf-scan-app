@@ -8,7 +8,7 @@ Each entry becomes its own OpenSpec change. The order can change after the spike
 2. **`page-shape`** (built): suggested outline, curved top and bottom edges flattened with a Coons patch, handles, split double pages; own code without OpenCV. Spikes A and B (quality on real pages) are still open.
 3. **PDF import**: take the embedded images at native resolution, render the page only as a fallback.
 4. **`searchable-pdf`** (built): on-device ML Kit OCR behind an interface, invisible text layer. Spike C (comparison with other engines on real pages) is still open.
-5. **`glare-report`** (built): glare mask on the original pixels, mild sheen lowered, review report with glare areas and uncertain words. Thresholds are untuned; spike D is still open.
+5. **`glare-report`** (built): glare mask on the original pixels, mild sheen lowered on request, review report with glare areas and uncertain words. Thresholds are untuned; spike D is still open.
 6. **LLM reading through OpenRouter**: own key, consent before the first upload, crops only, two different runs, escalation, everything uncertain goes to the report. Needs spike E.
 7. **In-app camera and multi-shot merge**: CameraX, live hints for glare, blur and tilt, combine shots with different light positions.
 8. **Optional**: inpainting for background only, rebuild mode with retyped text, scan library.

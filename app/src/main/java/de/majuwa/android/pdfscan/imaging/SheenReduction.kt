@@ -6,7 +6,12 @@ import de.majuwa.android.pdfscan.imaging.GlareThresholds as Limits
 private class Range(
     val floor: DoubleArray,
     val bright: DoubleArray,
-)
+) {
+    val hasInk: Boolean
+        get() =
+            luma(bright[0], bright[1], bright[2]) - luma(floor[0], floor[1], floor[2]) >=
+                Limits.INK_CONTRAST * CHANNEL_MAX
+}
 
 /** Where a column or row of output pixels lies: its tile and the position inside it, 0..1. */
 private class Position(
@@ -16,9 +21,11 @@ private class Position(
 
 /**
  * Lowers mild sheen inside a glare mask. Glare adds light, so a value is subtracted: what the dark
- * floor of a tile and its brightness both lie above those of the clean page around the area. Nothing
- * gets darker than the clean floor, clipped pixels and pixels outside the mask stay as they are, and
- * the value falls to nothing towards the border of the mask.
+ * floor of a tile and its brightness both lie above those of the clean print around the area. Only
+ * areas with evidence of glare are changed: a soft border and print whose dark floor is raised. A
+ * printed box or stripe has neither. Nothing gets darker than the clean floor, clipped pixels and
+ * pixels outside the mask stay as they are, and the value falls to nothing towards the border of the
+ * mask and towards clipping.
  */
 class SheenReduction private constructor(
     private val mask: GlareMask,
@@ -60,13 +67,17 @@ class SheenReduction private constructor(
     ): Int {
         val values = intArrayOf(red(pixel), green(pixel), blue(pixel))
         if (values.any { it >= Limits.CLIPPED_CHANNEL }) return pixel
+        val brightest = values.max()
+        val strength =
+            ((Limits.CLIPPED_CHANNEL - brightest).toDouble() / (Limits.CLIPPED_CHANNEL - Limits.FADE_FROM_CHANNEL))
+                .coerceAtMost(1.0)
         val corner = tile / mask.columns * (mask.columns + 1) + tile % mask.columns
         val below = corner + mask.columns + 1
         for (channel in 0 until CHANNELS) {
             val c = corners[channel]
             val above = c[corner] + (c[corner + 1] - c[corner]) * fx
             val lower = c[below] + (c[below + 1] - c[below]) * fx
-            val excess = above + (lower - above) * fy
+            val excess = (above + (lower - above) * fy) * strength
             val lowest = minOf(values[channel].toDouble(), floors[channel][tile])
             values[channel] = (maxOf(values[channel] - excess, lowest) + 0.5).toInt()
         }
@@ -101,27 +112,47 @@ class SheenReduction private constructor(
             val floors = List(CHANNELS) { DoubleArray(mask.tiles.size) }
             groups(mask.tiles, mask.columns, mask.rows).forEach { group ->
                 val around = around(group, mask.tiles, mask.columns, mask.rows, Limits.CLEAN_RADIUS)
-                if (around.isEmpty()) return@forEach
                 val clean = around.map { range(pixels, mask, it) }
-                // A low percentile: many tiles of a page hold no print, and their floor is the paper.
-                val floor =
-                    DoubleArray(CHANNELS) { c ->
-                        val floorsAround = clean.map { it.floor[c] }.toDoubleArray().also { it.sort() }
-                        floorsAround.percentile(Limits.CLEAN_FLOOR_PERCENTILE)
-                    }
+                val print = clean.filter { it.hasInk }
+                if (print.isEmpty() || !hasSoftBorder(pixels, mask, group)) return@forEach
+                val floor = DoubleArray(CHANNELS) { c -> print.map { it.floor[c] }.toDoubleArray().median() }
                 val bright = DoubleArray(CHANNELS) { c -> clean.map { it.bright[c] }.toDoubleArray().median() }
-                group.forEach { tile ->
-                    val own = range(pixels, mask, tile)
+                val own = group.associateWith { range(pixels, mask, it) }
+                val lifts = own.filterValues { it.hasInk }.mapValues { (_, range) -> lift(range, floor, bright) }
+                if (lifts.values.count { it.average() >= Limits.EVIDENCE_LIFT * CHANNEL_MAX } < Limits.EVIDENCE_TILES) {
+                    return@forEach
+                }
+                // A tile without print is lowered by its brightness, but never by more than print shows.
+                val most =
+                    DoubleArray(CHANNELS) { c ->
+                        val values =
+                            lifts.values
+                                .map { it[c] }
+                                .toDoubleArray()
+                                .also { it.sort() }
+                        values.percentile(Limits.BRIGHT_PERCENTILE)
+                    }
+                own.forEach { (tile, range) ->
                     for (c in 0 until CHANNELS) {
                         excess[tile][c] =
-                            minOf(own.floor[c] - floor[c], own.bright[c] - bright[c])
-                                .coerceIn(0.0, Limits.MAX_SHEEN * CHANNEL_MAX)
+                            lifts[tile]?.get(c)
+                                ?: (range.bright[c] - bright[c]).coerceIn(0.0, most[c])
                         floors[c][tile] = floor[c]
                     }
                 }
             }
             return SheenReduction(mask, List(CHANNELS) { corners(mask, excess, it) }, floors)
         }
+
+        private fun lift(
+            range: Range,
+            floor: DoubleArray,
+            bright: DoubleArray,
+        ): DoubleArray =
+            DoubleArray(CHANNELS) {
+                minOf(range.floor[it] - floor[it], range.bright[it] - bright[it])
+                    .coerceIn(0.0, Limits.MAX_SHEEN * CHANNEL_MAX)
+            }
 
         /** The mean of the tiles at each corner, and zero where one of them is outside the mask. */
         private fun corners(

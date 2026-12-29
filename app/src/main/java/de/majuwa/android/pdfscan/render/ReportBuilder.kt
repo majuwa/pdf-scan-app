@@ -32,14 +32,16 @@ class ReportBuilder(
     ): PageReading? {
         val known = stored(page, format)
         if (known?.currentText != null && known.currentGlare != null) return known
-        val made =
+        val fresh =
             try {
                 read(page, format)
             } catch (ignored: IOException) {
-                return null
+                return known
             } catch (ignored: RenderBusyException) {
-                return null
+                return known
             }
+        // A recognition that failed this time does not take away one that is still good.
+        val made = if (fresh.currentText == null && known?.currentText != null) fresh.withTextOf(known) else fresh
         try {
             store(page.id, made)
         } catch (ignored: IOException) {
@@ -47,4 +49,6 @@ class ReportBuilder(
         }
         return made
     }
+
+    private fun PageReading.withTextOf(other: PageReading) = copy(recognition = other.recognition)
 }
