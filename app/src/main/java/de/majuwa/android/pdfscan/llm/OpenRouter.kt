@@ -215,13 +215,15 @@ class OpenRouter(
         val root = parse(body)
         val choice = (root?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject
         val error = root?.get("error") as? JsonObject ?: choice?.get("error") as? JsonObject
-        val failed = error != null || choice == null
+        val finishReason = choice?.text("finish_reason")
+        // An error is one also without an error object.
+        val failed = error != null || choice == null || finishReason == FAILED_ANSWER
         val answer =
             Answer(
                 step = step,
                 model = model,
                 content = (choice?.get("message") as? JsonObject)?.text("content").orEmpty(),
-                finishReason = if (failed) FAILED_ANSWER else choice.text("finish_reason"),
+                finishReason = if (failed) FAILED_ANSWER else finishReason,
                 cost = (root?.get("usage") as? JsonObject)?.number("cost") ?: 0.0,
             )
         // An error can be billed too: its cost and what arrived are kept.

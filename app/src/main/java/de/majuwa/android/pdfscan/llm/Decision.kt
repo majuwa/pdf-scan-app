@@ -39,9 +39,9 @@ internal fun usable(
     ocr: List<OcrWord>,
 ): Boolean {
     if (answer.finishReason != "stop") return false
-    val tokens = parseTranscription(answer.content)
+    val tokens = withoutRemarks(parseTranscription(answer.content), ocr).first
     val tooShort = ocr.size >= MIN_WORDS_TO_COMPARE && tokens.size < ocr.size * MIN_ANSWER_PART
-    return tokens.isNotEmpty() && !tooShort && readsArea(answer.content, tokens, ocr)
+    return tokens.isNotEmpty() && !tooShort && readsArea(tokens, ocr)
 }
 
 /** Applies the decision rule, or returns null unless both first readings are there and usable. */
@@ -173,15 +173,20 @@ private fun result(
     val words = mutableListOf<ReadWord>()
     val unplaced = dropped.toMutableList()
     val illegible = mutableListOf<Box>()
+    val texts = entries.map { it.settled ?: best(it) }
     entries.forEachIndexed { index, entry ->
-        val text = entry.settled ?: best(entry)
+        val text = texts[index]
         val listed = entry.open || inGlare.getValue(entry) || doubted(entry) || changes(entry, text)
         when {
             text == null -> {
                 illegible.add(entry.box)
             }
 
-            stray(entry, entries.getOrNull(index - 1), entries.getOrNull(index + 1)) -> {
+            stray(
+                entry,
+                entries.getOrNull(index - 1),
+                entries.getOrNull(index + 1),
+            ) || splitOff(entries, texts, index) -> {
                 unplaced.add(text)
             }
 
@@ -232,4 +237,31 @@ private fun stray(
             it.ocr?.line == ocr.line && it.tokens.any { token -> token.text?.lowercase()?.contains(part) == true }
         }
     return contained || !ocr.confident
+}
+
+/**
+ * A word that only one reading has, without a recognised one, and that is the start or end which
+ * the other reading wrote together with the neighbour: "Vogel zug" beside "Vogelzug".
+ */
+private fun splitOff(
+    entries: List<Entry>,
+    texts: List<String?>,
+    index: Int,
+): Boolean {
+    val entry = entries[index]
+    val own = listOfNotNull(entry.first, entry.second).singleOrNull()
+    val part = own?.text?.lowercase()
+    if (entry.ocr != null || part == null) return false
+    val fromFirst = entry.first != null
+
+    fun joined(
+        neighbour: Int,
+        touches: String.(String) -> Boolean,
+    ): Boolean {
+        val beside = entries.getOrNull(neighbour) ?: return false
+        val other = (if (fromFirst) beside.second else beside.first)?.text?.lowercase() ?: return false
+        val same = (if (fromFirst) beside.first else beside.second)?.text?.lowercase()
+        return other != same && other.touches(part) && texts[neighbour]?.lowercase()?.touches(part) == true
+    }
+    return joined(index - 1) { endsWith(it) } || joined(index + 1) { startsWith(it) }
 }
