@@ -14,8 +14,9 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 
 ## Packages
 Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:
-- `imaging`, `pdf`, `draft`, `text`: plain Kotlin without Android imports, tested on the JVM.
+- `imaging`, `pdf`, `draft`, `text`, `llm`: plain Kotlin without Android imports, tested on the JVM.
 - `render`: decoding, rendering, text recognition (ML Kit), export. `ui`: Compose screens and the `ViewModel`.
+- `settings`: model settings and the API key (Android Keystore).
 
 ## Code
 - Kotlin, Jetpack Compose, Material 3, coroutines. Package `de.majuwa.android.pdfscan`.

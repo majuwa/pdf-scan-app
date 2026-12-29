@@ -37,7 +37,7 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 |---|---|---|
 | B1 | `qpdf --check` and `pdfinfo` on a generated three-page file | no error or warning, 3 pages, right sizes |
 | B3 | `pdftotext` and `pdftotext -bbox` on a page with German words | all words in order, each within 1 pt of its box |
-| B4 | merged manifest (JVM) and installed package (device) | no `android.permission.*`, nothing of `datatransport` |
+| B4 | merged manifest (JVM) and installed package (device) | of `android.permission.*` only `INTERNET`, nothing of `datatransport` |
 | C2 | device: recognise a rendered page with known words and export it | words read at their place, found in the PDF by `PdfRenderer` |
 | F2 | export German magazine pages in flight mode, search and copy in a PDF viewer | words found and highlighted where they are printed, umlauts right |
 | F3 | export twice, then `adb logcat` | no crash or repeated error from the removed reporting components |
@@ -72,3 +72,12 @@ For the change `page-shape`, on real photos (none of this was run yet):
 | G2 | page next to a fold | text lines near the fold are about straight after at most one drag per edge |
 | G3 | split a double page, delete one half, restart | the other half stays with its photo |
 | G4 | TalkBack on the outline view | the bend actions and both buttons are announced and work |
+
+For the change `llm-reading`, by hand with a real key (none of this was run; the tests use a fake service):
+
+| ID | Check | Pass |
+|---|---|---|
+| L1 | read a real page with glare | every model ID accepted, also with `data_collection: deny` and with strict privacy |
+| L2 | compare the text with the printed page | no wrong word that the report does not list |
+| L3 | compare the shown cost with the OpenRouter activity page | equal |
+| L4 | without a key and before consent, watch the network | nothing is sent |

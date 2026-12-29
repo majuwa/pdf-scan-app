@@ -1,5 +1,6 @@
 package de.majuwa.android.pdfscan.text
 
+import de.majuwa.android.pdfscan.llm.Corrected
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,12 @@ private object Words : ReportWords {
     override fun area(position: Position) = "Glare ${position.vertical} ${position.horizontal}"
 
     override fun line(line: UncertainLine) = "${line.words} in ${line.line}"
+
+    override fun notRead(position: Position) = "Not read ${position.vertical}"
+
+    override fun illegible(position: Position) = "Illegible ${position.vertical}"
+
+    override fun unplaced(words: List<String>) = "Unplaced $words"
 }
 
 private val GLARE = Box(0.7, 0.7, 0.95, 0.95)
@@ -118,5 +125,24 @@ class ReportTest {
 
         assertTrue(text.length < 220)
         assertTrue(text.endsWith("...\n"))
+    }
+
+    @Test
+    fun `after a model the report lists what it read, missed and could not place`() {
+        val model =
+            Corrected(
+                text = PageText(),
+                uncertain = listOf(UncertainLine("die Vögel", listOf("Vögel"))),
+                notRead = listOf(Box(0.0, 0.0, 0.2, 0.1), Box(0.0, 0.05, 0.3, 0.2)),
+                unplaced = listOf("Hier"),
+                illegible = listOf(Box(0.4, 0.8, 0.5, 0.9)),
+            )
+
+        val report = PageReport.of("a", 1, reading(PageText(), emptyList()), model)
+
+        assertEquals(
+            listOf("[Vögel] in die Vögel", "Not read TOP", "Illegible BOTTOM", "Unplaced [Hier]"),
+            report.sentences(Words),
+        )
     }
 }

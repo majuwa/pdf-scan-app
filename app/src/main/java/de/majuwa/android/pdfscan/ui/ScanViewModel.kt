@@ -9,7 +9,12 @@ import de.majuwa.android.pdfscan.draft.CaptureResult
 import de.majuwa.android.pdfscan.draft.DraftStore
 import de.majuwa.android.pdfscan.draft.ScanSession
 import de.majuwa.android.pdfscan.draft.ScanState
+import de.majuwa.android.pdfscan.draft.reading
+import de.majuwa.android.pdfscan.draft.storeReading
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.llm.OpenRouter
+import de.majuwa.android.pdfscan.llm.ReadingJob
+import de.majuwa.android.pdfscan.llm.UrlTransport
 import de.majuwa.android.pdfscan.render.DocumentTarget
 import de.majuwa.android.pdfscan.render.MlKitOcrEngine
 import de.majuwa.android.pdfscan.render.PageRenderer
@@ -17,10 +22,19 @@ import de.majuwa.android.pdfscan.render.PdfExporter
 import de.majuwa.android.pdfscan.render.PhotoDecoder
 import de.majuwa.android.pdfscan.render.RecognitionException
 import de.majuwa.android.pdfscan.render.ReportBuilder
+import de.majuwa.android.pdfscan.render.SessionPages
+import de.majuwa.android.pdfscan.render.correctedPage
 import de.majuwa.android.pdfscan.render.encode
+import de.majuwa.android.pdfscan.render.exportText
 import de.majuwa.android.pdfscan.render.read
+import de.majuwa.android.pdfscan.settings.AppPreferences
+import de.majuwa.android.pdfscan.settings.KeystoreCipher
+import de.majuwa.android.pdfscan.settings.ModelSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,14 +69,33 @@ private class SharedScan(
         PdfExporter(
             application.cacheDir,
             { page, format, withText -> renderer.encode(session.photoFile(page.photo), page, format, ocr, withText) },
-            storedText = { page, format -> session.reading(page, format)?.currentText },
+            storedText = session::exportText,
         )
     val reports =
         ReportBuilder(
             stored = session::reading,
             read = { page, format -> renderer.read(session.photoFile(page.photo), page, format, ocr) },
             store = session::storeReading,
+            corrected = session::correctedPage,
         )
+
+    private val modelSettings = ModelSettings(AppPreferences(application), KeystoreCipher())
+    private val client = OpenRouter(UrlTransport())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val reading =
+        ReadingRun(
+            scope,
+            ReadingJob(SessionPages(session, renderer, reports), client),
+            modelSettings,
+            pageIds = {
+                session
+                    .draft()
+                    ?.pages
+                    .orEmpty()
+                    .map { it.id }
+            },
+        )
+    val models = SettingsState(scope, modelSettings, client, onKeyRemoved = reading::cancel)
 
     init {
         // Once per process: later it could hit the file of a running export.
@@ -135,6 +168,8 @@ class ScanViewModel(
     private val reportRun = ReportRun(viewModelScope, session.state, shared.reports)
 
     val images = PageImages(renderer, session::photoFile)
+    val reading: ReadingRun = shared.reading
+    val models: SettingsState = shared.models
     val scan: StateFlow<ScanState> = session.state
     val reportState: StateFlow<ReportState> = reportRun.state
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
@@ -147,6 +182,12 @@ class ScanViewModel(
 
     init {
         viewModelScope.launch { session.load() }
+        // A finished reading changes what the report says.
+        viewModelScope.launch {
+            reading.state.collect {
+                if (it.ended && screen.value == Screen.Report) reportRun.start()
+            }
+        }
     }
 
     /** The report is made while it is shown, and again each time it is shown. */
@@ -154,6 +195,8 @@ class ScanViewModel(
         val before = mutableScreen.value
         mutableScreen.value = screen
         if (screen != Screen.Report) {
+            // What the question named may not hold any more when the user comes back.
+            reading.decline()
             reportRun.stop()
         } else if (before != Screen.Report) {
             reportRun.start()

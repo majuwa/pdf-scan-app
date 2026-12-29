@@ -1,5 +1,7 @@
 package de.majuwa.android.pdfscan.text
 
+import de.majuwa.android.pdfscan.llm.Corrected
+
 /** A word recognised with less confidence than this is uncertain. Untuned. */
 const val MIN_CONFIDENCE = 0.6f
 
@@ -57,25 +59,58 @@ data class PageReport(
     val areas: List<Position> = emptyList(),
     val lines: List<UncertainLine> = emptyList(),
     val glareJudged: Boolean = true,
+    /** Areas that were to be read by a model and were not. */
+    val notRead: List<Position> = emptyList(),
+    /** Where a model could not read a word at all. */
+    val illegible: List<Position> = emptyList(),
+    /** Words that a model gave and that are not in the text. */
+    val unplaced: List<String> = emptyList(),
 ) {
     companion object {
+        /** [model] is the text after models read the page; it replaces the recognised one. */
         fun of(
             id: String,
             number: Int,
             reading: PageReading?,
+            model: Corrected? = null,
         ): PageReport {
             val glare = reading?.currentGlare ?: return PageReport(id, number, Checked.NOTHING)
             val text = reading.currentText
-            val lines =
-                text?.lines.orEmpty().mapNotNull { line ->
-                    val uncertain = line.words.filter { it.isUncertain(glare.covered) }.map { it.text }
-                    uncertain
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { UncertainLine(line.words.joinToString(" ") { it.text }, it) }
-                }
-            val checked = if (text == null) Checked.GLARE_ONLY else Checked.ALL
-            return PageReport(id, number, checked, glare.areas.map(Position::of), lines, glare.judged)
+            val lines = model?.uncertain ?: uncertainLines(text, glare.covered)
+            val checked = if (text == null && model == null) Checked.GLARE_ONLY else Checked.ALL
+            return PageReport(
+                id,
+                number,
+                checked,
+                glare.areas.map(Position::of),
+                lines,
+                glare.judged,
+                notRead =
+                    model
+                        ?.notRead
+                        .orEmpty()
+                        .map(Position::of)
+                        .distinct(),
+                illegible =
+                    model
+                        ?.illegible
+                        .orEmpty()
+                        .map(Position::of)
+                        .distinct(),
+                unplaced = model?.unplaced.orEmpty(),
+            )
         }
+
+        private fun uncertainLines(
+            text: PageText?,
+            covered: List<Box>,
+        ): List<UncertainLine> =
+            text?.lines.orEmpty().mapNotNull { line ->
+                val uncertain = line.words.filter { it.isUncertain(covered) }.map { it.text }
+                uncertain
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { UncertainLine(line.words.joinToString(" ") { it.text }, it) }
+            }
     }
 }
 
@@ -102,6 +137,12 @@ interface ReportWords {
     fun area(position: Position): String
 
     fun line(line: UncertainLine): String
+
+    fun notRead(position: Position): String
+
+    fun illegible(position: Position): String
+
+    fun unplaced(words: List<String>): String
 }
 
 /** The sentences of one page, in the order in which they are shown. */
@@ -112,7 +153,11 @@ fun PageReport.sentences(words: ReportWords): List<String> {
             words.textUnread.takeIf { checked == Checked.GLARE_ONLY },
             words.glareUnjudged.takeUnless { glareJudged },
         )
-    val found = notes + areas.map(words::area) + lines.map(words::line)
+    val model =
+        notRead.map(words::notRead) +
+            illegible.map(words::illegible) +
+            listOfNotNull(unplaced.takeIf { it.isNotEmpty() }?.let(words::unplaced))
+    val found = notes + areas.map(words::area) + lines.map(words::line) + model
     return found.ifEmpty { listOf(words.nothingFound) }
 }
 

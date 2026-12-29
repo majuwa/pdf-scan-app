@@ -21,10 +21,10 @@ class MergedManifestTest {
     }
 
     @Test
-    fun `the app asks for no access to the network`() {
+    fun `the app asks for the internet and nothing else`() {
         val permissions = names("uses-permission")
 
-        assertEquals(emptyList<String>(), permissions.filter { it.startsWith("android.permission.") })
+        assertEquals(listOf("android.permission.INTERNET"), permissions.filter { it.startsWith("android.permission.") })
     }
 
     @Test
@@ -32,6 +32,8 @@ class MergedManifestTest {
         val components = listOf("service", "receiver", "provider", "activity").flatMap { names(it) }
 
         assertEquals(emptyList<String>(), components.filter { "datatransport" in it })
+        // Without a registered backend the reporting has nowhere to send to, although there is a network.
+        assertEquals(emptyList<String>(), names("meta-data").filter { it.startsWith("backend:") })
     }
 
     @Test

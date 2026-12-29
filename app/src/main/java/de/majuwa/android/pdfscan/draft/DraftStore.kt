@@ -1,6 +1,7 @@
 package de.majuwa.android.pdfscan.draft
 
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.llm.ModelPage
 import de.majuwa.android.pdfscan.text.PageReading
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -15,6 +16,8 @@ private const val DRAFT_FILE = "draft.json"
 private const val TEMPORARY_FILE = "draft.json.tmp"
 
 private fun readingName(page: String) = "reading-$page.json"
+
+private fun modelName(page: String) = "model-$page.json"
 
 /** What [DraftStore.load] found. */
 sealed interface LoadResult {
@@ -80,7 +83,7 @@ class DraftStore(
         }
         val draft = read() ?: return LoadResult.Unreadable
         writable = true
-        val readings = draft.pages.map { readingName(it.id) }
+        val readings = draft.pages.flatMap { listOf(readingName(it.id), modelName(it.id)) }
         deleteAllBut(draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture) + readings)
         return LoadResult.Loaded(draft)
     }
@@ -101,11 +104,36 @@ class DraftStore(
     }
 
     /** The stored reading of the page [id], or null when there is none or it is damaged. */
-    fun readReading(id: String): PageReading? {
-        val file = File(folder, readingName(id))
+    fun readReading(id: String): PageReading? = readPageFile(readingName(id))
+
+    /** Stores the reading of the page [id] in one step. */
+    fun writeReading(
+        id: String,
+        reading: PageReading,
+    ) = writePageFile(readingName(id), json.encodeToString(reading))
+
+    /** What models read on the page [id], or null when there is nothing or it is damaged. */
+    fun readModelPage(id: String): ModelPage? = readPageFile(modelName(id))
+
+    /** Stores what models read on the page [id] in one step. */
+    fun writeModelPage(
+        id: String,
+        page: ModelPage,
+    ) = writePageFile(modelName(id), json.encodeToString(page))
+
+    /** Removes everything that was read on the page [id]. */
+    fun deleteReading(id: String) {
+        listOf(readingName(id), modelName(id)).forEach {
+            val file = File(folder, it)
+            if (isPlainName(file.name) && file.isFile) delete(file)
+        }
+    }
+
+    private inline fun <reified T> readPageFile(name: String): T? {
+        val file = File(folder, name)
         if (!isPlainName(file.name) || !file.isFile) return null
         return try {
-            json.decodeFromString<PageReading>(file.readText())
+            json.decodeFromString<T>(file.readText())
         } catch (ignored: IOException) {
             null
         } catch (ignored: IllegalArgumentException) {
@@ -113,29 +141,22 @@ class DraftStore(
         }
     }
 
-    /** Stores the reading of the page [id] in one step. */
-    fun writeReading(
-        id: String,
-        reading: PageReading,
+    private fun writePageFile(
+        name: String,
+        text: String,
     ) {
-        val name = readingName(id)
         if (!isPlainName(name)) return
         Files.createDirectories(folder.toPath())
         val temporary = File.createTempFile("reading-", ".tmp", folder)
         try {
             FileOutputStream(temporary).use {
-                it.write(json.encodeToString(reading).toByteArray())
+                it.write(text.toByteArray())
                 sync(it)
             }
             replace(temporary, File(folder, name))
         } finally {
             temporary.delete()
         }
-    }
-
-    fun deleteReading(id: String) {
-        val file = File(folder, readingName(id))
-        if (isPlainName(file.name) && file.isFile) delete(file)
     }
 
     private fun read(): Draft? =
