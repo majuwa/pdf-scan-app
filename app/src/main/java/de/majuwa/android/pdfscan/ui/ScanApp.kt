@@ -50,10 +50,11 @@ fun ScanApp(
         if (draft != null && editor != null && page != null) {
             val back = if (editor.fromReport) Screen.Report else Screen.Pages
             BackHandler { viewModel.show(back) }
-            EditorScreen(viewModel, draft, page, editor, messages)
+            EditorScreen(viewModel, actions, draft, page, editor, messages)
         } else if (screen is Screen.Camera) {
-            BackHandler { viewModel.show(Screen.Pages) }
-            CameraScreen(viewModel, actions, messages)
+            val shotOf = (screen as Screen.Camera).shotOf
+            BackHandler { viewModel.show(leaveCamera(shotOf)) }
+            CameraScreen(viewModel, actions, shotOf, messages)
         } else if (screen == Screen.Report) {
             BackHandler { viewModel.show(Screen.Pages) }
             ReportScreen(viewModel, actions, reportScroll, messages)
@@ -74,6 +75,9 @@ fun ScanApp(
     }
     Messages(viewModel, snackbar)
 }
+
+/** Where the camera screen leads back to: to the page that was to get a shot. */
+internal fun leaveCamera(shotOf: String?): Screen = shotOf?.let { Screen.Editor(it) } ?: Screen.Pages
 
 @Composable
 private fun Messages(

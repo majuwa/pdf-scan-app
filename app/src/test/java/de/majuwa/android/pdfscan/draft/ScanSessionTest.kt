@@ -557,4 +557,152 @@ class ScanSessionTest {
 
         assertEquals(emptyList<String>(), photos())
     }
+
+    private fun ScanSession.shots(id: String): List<String> =
+        runBlocking {
+            draft()
+                ?.pages
+                .orEmpty()
+                .first { it.id == id }
+                .shots
+                .map { it.photo }
+        }
+
+    private fun ScanSession.takeShot(page: String): CaptureResult =
+        runBlocking {
+            val file = checkNotNull(prepareCapture())
+            file.writeText(PHOTO)
+            captureFinished(true, file.name, page)
+        }
+
+    @Test
+    fun `a photo taken for a page becomes its shot`() {
+        val session = loadedSession()
+        add(session, 2)
+
+        val result = session.takeShot("p2")
+
+        assertEquals(CaptureResult.ShotAdded("p2", "p3.jpg"), result)
+        assertEquals(listOf("p1", "p2"), session.pages())
+        assertEquals(listOf("p3.jpg"), session.shots("p2"))
+        // A result delivered twice changes nothing.
+        assertEquals(CaptureResult.Nothing, runBlocking { session.captureFinished(true, "p3.jpg", "p2") })
+        assertEquals(listOf("p3.jpg"), session.shots("p2"))
+    }
+
+    @Test
+    fun `a shot for a page that is gone or full is removed`() {
+        val session = loadedSession()
+        add(session, 1)
+        repeat(2) { session.takeShot("p1") }
+
+        assertEquals(CaptureResult.Nothing, session.takeShot("p1"))
+        assertEquals(CaptureResult.Nothing, session.takeShot("gone"))
+
+        assertEquals(listOf("p1"), session.pages())
+        assertEquals(listOf("p1", "p2.jpg", "p3.jpg"), photos())
+    }
+
+    @Test
+    fun `picked photos become shots up to the limit and the rest are counted`() {
+        val session = loadedSession()
+        add(session, 1)
+        val failing = { null as InputStream? }
+
+        val failed =
+            runBlocking { session.import(listOf(source(PHOTO), failing, source(PHOTO), source(PHOTO)), "p1") }
+
+        assertEquals(2, failed)
+        assertEquals(listOf("p2", "p4"), session.shots("p1"))
+        assertEquals(listOf("p1", "p2", "p4"), photos())
+    }
+
+    @Test
+    fun `removing a shot deletes its file`() {
+        val session = loadedSession()
+        add(session, 1)
+        runBlocking { session.import(listOf(source(PHOTO), source(PHOTO)), "p1") }
+
+        runBlocking { session.removeShot("p1", "p2") }
+
+        assertEquals(listOf("p3"), session.shots("p1"))
+        assertEquals(listOf("p1", "p3"), photos())
+    }
+
+    @Test
+    fun `deleting a page removes the files of all its shots`() {
+        val session = loadedSession()
+        add(session, 2)
+        runBlocking { session.import(listOf(source(PHOTO), source(PHOTO)), "p1") }
+
+        runBlocking { session.delete("p1") }
+
+        assertEquals(listOf("p2"), photos())
+    }
+
+    @Test
+    fun `halves of a split page share the files of all shots`() {
+        val session = loadedSession()
+        add(session, 1)
+        runBlocking {
+            session.import(listOf(source(PHOTO)), "p1")
+            session.split(checkNotNull(session.draft()).pages.single())
+        }
+        val (left, right) = checkNotNull(runBlocking { session.draft() }).pages
+
+        runBlocking {
+            session.delete(left.id)
+            assertEquals(listOf("p1", "p2"), photos())
+            session.delete(right.id)
+        }
+
+        assertEquals(emptyList<String>(), photos())
+    }
+
+    @Test
+    fun `an outline is suggested for a shot only while it has none`() {
+        val found = Quad(Point(0.1, 0.1), Point(0.9, 0.1), Point(0.9, 0.9), Point(0.1, 0.9))
+        val session =
+            ScanSession(
+                store = DraftStore(folder),
+                isPhoto = { true },
+                lane = Dispatchers.Unconfined,
+                newName = { "p${++names}" },
+                suggest = { found },
+            )
+        runBlocking { session.load() }
+        add(session, 1)
+        runBlocking { session.import(listOf(source(PHOTO)), "p1") }
+
+        fun shot() =
+            runBlocking { session.draft() }
+                ?.pages
+                ?.single()
+                ?.shots
+                ?.single()
+        assertEquals(found, shot()?.outline)
+
+        val set = Quad.DEFAULT
+        runBlocking {
+            session.edit { it.update("p1") { page -> page.withOutline("p2", set) } }
+            session.suggestOutline("p1", "p2")
+        }
+
+        assertEquals(set, shot()?.outline)
+    }
+
+    @Test
+    fun `a new scan during an import of shots keeps none of them`() {
+        val session = loadedSession()
+        add(session, 1)
+        val interrupting: () -> InputStream? = {
+            runBlocking { session.newScan() }
+            PHOTO.byteInputStream()
+        }
+
+        val failed = runBlocking { session.import(listOf(interrupting), "p1") }
+
+        assertEquals(1, failed)
+        assertEquals(emptyList<String>(), photos())
+    }
 }

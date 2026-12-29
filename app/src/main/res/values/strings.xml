@@ -69,6 +69,23 @@
     <string name="camera_open_app_note">Then add the photo with \"Add photos\".</string>
     <string name="camera_unavailable">The camera cannot be opened. Another app may be using it.</string>
 
+    <string name="shot_number">Shot %1$d</string>
+    <string name="shot_add">Add shot</string>
+    <string name="shot_from_camera">Take photo</string>
+    <string name="shot_from_photos">Choose photos</string>
+    <string name="shot_remove">Remove shot</string>
+    <string name="shot_remove_title">Remove this shot?</string>
+    <string name="shot_remove_text">The app removes its copy of the photo, unless another page uses it. Your gallery is not changed.</string>
+    <string name="shot_camera_note">Same page, same position, light from another side</string>
+    <string name="merge_single">The shots could not be combined. Shot %1$d is used alone.</string>
+    <string name="merge_not_needed">No glare to replace. Shot 1 is used.</string>
+    <string name="merge_unmatched">Not used, as it does not match this page: shot %1$d.</string>
+    <string name="merge_advice">Glare is left. Add a shot with the light from another side.</string>
+    <plurals name="merge_replaced">
+        <item quantity="one">Glare replaced in %1$d area</item>
+        <item quantity="other">Glare replaced in %1$d areas</item>
+    </plurals>
+
     <string name="export_file_name">Scan %1$s.pdf</string>
     <string name="export_title">Exporting PDF</string>
     <string name="export_page">Page %1$d of %2$d</string>

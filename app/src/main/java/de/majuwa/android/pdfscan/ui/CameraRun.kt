@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The state of the camera screen that outlives it, and the photos taken there. [owner] is who waits
  * for the camera, [isShown] whether the camera screen is still there, [stored] what to do with the
- * result of a photo; a new page is only opened from a screen that is still there.
+ * result of a photo; what was added is only opened from a screen that is still there.
  */
 class CameraRun(
     private val scope: CoroutineScope,
@@ -48,14 +48,18 @@ class CameraRun(
     }
 
     /**
-     * Adds a page with the photo that [take] writes into the given file. Ignored while the last one
-     * is not stored yet. [take] throws [PhotoFailedException] when the camera fails.
+     * Adds a page, or with [shotOf] a shot of that page, with the photo that [take] writes into the
+     * given file. Ignored while the last one is not stored yet. [take] throws
+     * [PhotoFailedException] when the camera fails.
      */
-    fun shoot(take: suspend (File) -> Unit) {
+    fun shoot(
+        shotOf: String? = null,
+        take: suspend (File) -> Unit,
+    ) {
         if (!mutableBusy.compareAndSet(expect = false, update = true)) return
         scope.launch {
             try {
-                capture(take)
+                capture(shotOf, take)
             } catch (ignored: IOException) {
                 report(Message.SaveFailed)
             } finally {
@@ -64,11 +68,14 @@ class CameraRun(
         }
     }
 
-    private suspend fun capture(take: suspend (File) -> Unit) {
+    private suspend fun capture(
+        shotOf: String?,
+        take: suspend (File) -> Unit,
+    ) {
         val file = session.prepareCapture(owner) ?: return
         try {
             val taken = write(file, take)
-            val result = session.captureFinished(taken, file.name)
+            val result = session.captureFinished(taken, file.name, shotOf)
             val shown = isShown()
             stored(result, shown)
             if (!taken && shown) report(Message.CaptureFailed)

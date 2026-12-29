@@ -10,5 +10,5 @@ private const val EDGE_TRIM = 0.004
 fun PageArea.trimmed(): PageArea {
     val whole = map
     val rest = 1 - 2 * EDGE_TRIM
-    return PageArea({ u, v, out -> whole.map(EDGE_TRIM + u * rest, EDGE_TRIM + v * rest, out) }, straight)
+    return PageArea({ u, v, out -> whole.map(EDGE_TRIM + u * rest, EDGE_TRIM + v * rest, out) }, straight, window)
 }

@@ -65,6 +65,23 @@
     <string name="camera_open_app_note">Füge das Foto danach mit „Fotos hinzufügen“ hinzu.</string>
     <string name="camera_unavailable">Die Kamera lässt sich nicht öffnen. Vielleicht nutzt sie gerade eine andere App.</string>
 
+    <string name="shot_number">Aufnahme %1$d</string>
+    <string name="shot_add">Aufnahme hinzufügen</string>
+    <string name="shot_from_camera">Foto aufnehmen</string>
+    <string name="shot_from_photos">Fotos auswählen</string>
+    <string name="shot_remove">Aufnahme entfernen</string>
+    <string name="shot_remove_title">Diese Aufnahme entfernen?</string>
+    <string name="shot_remove_text">Die App entfernt ihre Kopie des Fotos, außer eine andere Seite nutzt es. Deine Galerie bleibt unverändert.</string>
+    <string name="shot_camera_note">Gleiche Seite, gleiche Position, Licht von einer anderen Seite</string>
+    <string name="merge_single">Die Aufnahmen ließen sich nicht verbinden. Nur Aufnahme %1$d wird verwendet.</string>
+    <string name="merge_not_needed">Keine Spiegelung zu ersetzen. Aufnahme 1 wird verwendet.</string>
+    <string name="merge_unmatched">Nicht verwendet, weil sie nicht zu dieser Seite passt: Aufnahme %1$d.</string>
+    <string name="merge_advice">Es ist noch eine Spiegelung da. Füge eine Aufnahme mit Licht von einer anderen Seite hinzu.</string>
+    <plurals name="merge_replaced">
+        <item quantity="one">Spiegelung an %1$d Stelle ersetzt</item>
+        <item quantity="other">Spiegelung an %1$d Stellen ersetzt</item>
+    </plurals>
+
     <string name="export_file_name">Scan %1$s.pdf</string>
     <string name="export_title">PDF wird exportiert</string>
     <string name="export_page">Seite %1$d von %2$d</string>

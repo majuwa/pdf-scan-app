@@ -92,3 +92,13 @@ For the change `in-app-camera`, on a phone (none of this was run yet):
 | CAM4 | "Camera app" from the camera screen, and "Open camera app" without the permission | the photo becomes a page; without permission no crash |
 | CAM5 | a phone call or another camera app during a capture and while the screen is open | message, no stray page, the camera comes back |
 
+
+For the change `multi-shot-merge`, on a phone with real glossy pages (none of this was run yet; about 10 page pairs with moved light are needed before the thresholds can be trusted):
+
+| ID | Check | Pass |
+|---|---|---|
+| M1 | two shots with the lamp moved, phone about still | the glare is replaced; no doubled or cut letters and no visible seam |
+| M2 | the same with the phone moved and turned a little | as M1, or one shot is used alone and the app says so |
+| M3 | a page next to a fold | never doubled print; partial merge or one shot is fine |
+| M4 | a shot of another page by mistake | named as not matching and not used |
+| M5 | three shots; time until the preview shows | as M1; write down the time per shot |

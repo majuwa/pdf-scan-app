@@ -47,6 +47,12 @@ private const val SCAN_FOLDER = "scan"
 /** The saved name of the photo that the camera app of this activity was asked to take. */
 private const val CAPTURE_KEY = "capture"
 
+/** The saved page that the photo of the camera app is a shot of. */
+private const val CAPTURE_SHOT_KEY = "captureShot"
+
+/** The saved page that the picked photos are shots of. */
+private const val PICK_SHOT_KEY = "pickShot"
+
 /** Whether the export that waits for its location is to be searchable. */
 private const val TEXT_KEY = "text"
 
@@ -173,6 +179,8 @@ class ScanViewModel(
     private val mutableUnreadPage = MutableStateFlow<Int?>(null)
 
     private val reportRun = ReportRun(viewModelScope, session.state, shared.reports)
+    private val captureShot = shotTarget(CAPTURE_SHOT_KEY)
+    private val pickShot = shotTarget(PICK_SHOT_KEY)
 
     val camera =
         CameraRun(
@@ -206,6 +214,8 @@ class ScanViewModel(
         }
     }
 
+    private fun shotTarget(key: String) = ShotTarget({ saved.get<String>(key) }) { saved[key] = it }
+
     /** The report is made while it is shown, and again each time it is shown. */
     fun show(screen: Screen) {
         val before = mutableScreen.value
@@ -231,12 +241,19 @@ class ScanViewModel(
         viewModelScope.launch { saving { session.block() } }
     }
 
-    /** Starts a capture unless one is still open; [launch] opens the camera app for the file. */
-    suspend fun takePhoto(launch: (File) -> Unit) {
+    /**
+     * Starts a capture unless one is still open; [launch] opens the camera app for the file. With
+     * [shotOf] the photo becomes a shot of that page.
+     */
+    suspend fun takePhoto(
+        shotOf: String?,
+        launch: (File) -> Unit,
+    ) {
         val opened =
             saving {
                 session.capture(this) {
                     saved[CAPTURE_KEY] = it.name
+                    captureShot.keep(shotOf)
                     launch(it)
                 }
             }
@@ -249,15 +266,16 @@ class ScanViewModel(
 
     fun captureFinished(success: Boolean) {
         val photo = saved.get<String>(CAPTURE_KEY)
+        val shotOf = captureShot.current()
         viewModelScope.launch {
-            val result = saving { session.captureFinished(success, photo) }
+            val result = saving { session.captureFinished(success, photo, shotOf) }
             // Kept until here; a capture that started meanwhile has stored its own name.
             if (saved.get<String>(CAPTURE_KEY) == photo) saved.remove<String>(CAPTURE_KEY)
             result?.let { captured(it, open = true) }
         }
     }
 
-    /** What both ways of taking a photo do with its result. [open] shows the editor of a new page. */
+    /** What both ways of taking a photo do with its result. [open] shows the editor of the page. */
     private fun captured(
         result: CaptureResult,
         open: Boolean,
@@ -268,6 +286,11 @@ class ScanViewModel(
                 change { suggestOutline(result.photo) }
             }
 
+            is CaptureResult.ShotAdded -> {
+                if (open) show(Screen.Editor(result.page, EditorView.RESULT))
+                change { suggestOutline(result.page, result.photo) }
+            }
+
             CaptureResult.Unreadable -> {
                 report(Message.PhotoUnreadable)
             }
@@ -276,14 +299,30 @@ class ScanViewModel(
         }
     }
 
-    fun importPhotos(uris: List<Uri>) {
+    /** Says for which page shots are about to be picked. */
+    fun prepareShotImport(page: String) = pickShot.keep(page)
+
+    fun importShots(uris: List<Uri>) {
+        val page = pickShot.take() ?: return
+        import(uris, page)
+    }
+
+    fun importPhotos(uris: List<Uri>) = import(uris, shotOf = null)
+
+    private fun import(
+        uris: List<Uri>,
+        shotOf: String?,
+    ) {
         if (uris.isEmpty()) return
         val resolver = getApplication<Application>().contentResolver
         viewModelScope.launch {
             mutableImporting.value = true
             try {
-                val failed = saving { session.import(uris.map { { resolver.openInputStream(it) } }) }
+                val failed = saving { session.import(uris.map { { resolver.openInputStream(it) } }, shotOf) }
                 if (failed != null && failed > 0) report(Message.ImportFailed(failed))
+                // The merge is to be seen.
+                val editor = screen.value as? Screen.Editor
+                if (shotOf != null && editor?.page == shotOf) show(editor.copy(view = EditorView.RESULT))
             } finally {
                 mutableImporting.value = false
             }

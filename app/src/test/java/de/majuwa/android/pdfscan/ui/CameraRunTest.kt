@@ -69,12 +69,31 @@ class CameraRunTest {
     fun `a photo becomes a page and is opened`() {
         val run = run()
 
-        run.shoot(write)
+        run.shoot(take = write)
         run.settle()
 
         val photo = pages().single().photo
         assertEquals(listOf<Pair<CaptureResult, Boolean>>(CaptureResult.Added(photo) to true), results)
         assertEquals(emptyList<Message>(), messages)
+    }
+
+    @Test
+    fun `a photo for a page becomes its shot`() {
+        val run = run()
+        run.shoot(take = write)
+        run.settle()
+        val page = pages().single().id
+
+        run.shoot(page, write)
+        run.settle()
+
+        val shot =
+            pages()
+                .single()
+                .shots
+                .single()
+                .photo
+        assertEquals(CaptureResult.ShotAdded(page, shot) to true, results.last())
     }
 
     @Test
@@ -115,9 +134,9 @@ class CameraRunTest {
             write(it)
         }
 
-        run.shoot(slow)
+        run.shoot(take = slow)
         assertTrue(run.busy.value)
-        run.shoot(slow)
+        run.shoot(take = slow)
         done.complete(Unit)
         run.settle()
 
@@ -131,7 +150,7 @@ class CameraRunTest {
         val run = run()
         shown = false
 
-        run.shoot(write)
+        run.shoot(take = write)
         run.settle()
         run.shoot { throw PhotoFailedException() }
         run.settle()

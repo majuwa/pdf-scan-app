@@ -41,12 +41,31 @@ sealed interface CaptureResult {
         val photo: String,
     ) : CaptureResult
 
+    /** The photo became a further shot of the page [page]. */
+    data class ShotAdded(
+        val page: String,
+        val photo: String,
+    ) : CaptureResult
+
     /** The camera app reported success, but the file is not a readable image. */
     data object Unreadable : CaptureResult
 
     /** Cancelled, or no capture was pending. */
     data object Nothing : CaptureResult
 }
+
+private fun resultOf(
+    photo: String,
+    shotOf: String?,
+    added: Boolean,
+    unreadable: Boolean,
+): CaptureResult =
+    when {
+        unreadable -> CaptureResult.Unreadable
+        !added -> CaptureResult.Nothing
+        shotOf == null -> CaptureResult.Added(photo)
+        else -> CaptureResult.ShotAdded(shotOf, photo)
+    }
 
 /**
  * Looks for the outline of a photo with [suggest], for at most [timeout]. The work cannot be stopped
@@ -80,7 +99,20 @@ private fun DraftStore.copy(
 
 private fun ScanState.draftOrNull(): Draft? = (this as? ScanState.Ready)?.draft
 
-private fun Draft?.uses(photo: String): Boolean = this?.pages.orEmpty().any { it.photo == photo }
+private fun Draft?.uses(photo: String): Boolean = this?.pages.orEmpty().any { photo in it.photos }
+
+/** With [photo] as a new page, or as a shot of the page [shotOf]; null when that page takes none. */
+private fun Draft.with(
+    photo: String,
+    shotOf: String?,
+): Draft? =
+    if (shotOf == null) {
+        add(Page(photo))
+    } else {
+        pages
+            .firstOrNull { it.id == shotOf && it.hasRoomForShot }
+            ?.let { update(shotOf) { it.copy(shots = it.shots + Shot(photo)) } }
+    }
 
 /**
  * The current scan and every change to it. A change is visible in [state] only after it was stored,
@@ -149,15 +181,15 @@ class ScanSession(
     }
 
     /**
-     * Removes the page [id] from the stored scan and then the copy of its photo, unless another
-     * page uses it.
+     * Removes the page [id] from the stored scan and then the copies of the photos of its shots that
+     * no other page uses.
      */
     suspend fun delete(id: String) {
         onScan {
             val page = it.pages.firstOrNull { page -> page.id == id } ?: return@onScan
             commit(it.delete(id))
             store.deleteReading(id)
-            if (!mutableState.value.draftOrNull().uses(page.photo)) remove(page.photo)
+            page.photos.filterNot { name -> mutableState.value.draftOrNull().uses(name) }.forEach(::remove)
         }
     }
 
@@ -177,14 +209,26 @@ class ScanSession(
 
     /**
      * Looks for the outline of the page [id] and sets it, unless the page has another than the
-     * default one by then.
+     * default one by then. With [shot], the file of a further shot, the outline of that shot is
+     * looked for and set while it has none.
      */
-    suspend fun suggestOutline(id: String) {
-        fun Draft.untouched() = pages.firstOrNull { it.id == id && it.outline == Quad.DEFAULT }
+    suspend fun suggestOutline(
+        id: String,
+        shot: String? = null,
+    ) {
+        fun Draft.untouched() =
+            pages.firstOrNull { page ->
+                page.id == id &&
+                    if (shot == null) {
+                        page.outline == Quad.DEFAULT
+                    } else {
+                        page.shots.any { it.photo == shot && it.outline == null }
+                    }
+            }
         val page = draft()?.untouched() ?: return
-        val found = outlines.find(photoFile(page.photo)) ?: return
+        val found = outlines.find(photoFile(shot ?: page.photo)) ?: return
         onScan { draft ->
-            if (draft.untouched() != null) commit(draft.update(id) { it.copy(outline = found) })
+            if (draft.untouched() != null) commit(draft.update(id) { it.withOutline(shot, found) })
         }
     }
 
@@ -232,11 +276,13 @@ class ScanSession(
 
     /**
      * Ends a capture. [success] is what the camera app reported. [photo] is the name of the file that
-     * it was asked for, which may have been replaced since; null means the pending one.
+     * it was asked for, which may have been replaced since; null means the pending one. With [shotOf]
+     * the photo becomes a shot of that page; when the page is gone or full, the file is removed.
      */
     suspend fun captureFinished(
         success: Boolean,
         photo: String? = null,
+        shotOf: String? = null,
     ): CaptureResult =
         onScan {
             val pending = it.pendingCapture
@@ -251,40 +297,43 @@ class ScanSession(
             }
             val done = if (name == pending) it.copy(pendingCapture = null) else it
             val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
-            if (usable) {
-                commit(done.add(Page(name)))
-                CaptureResult.Added(name)
-            } else {
-                commit(done)
-                remove(name)
-                if (success) CaptureResult.Unreadable else CaptureResult.Nothing
-            }
+            val added = if (usable) done.with(name, shotOf) else null
+            commit(added ?: done)
+            if (added == null) remove(name)
+            resultOf(name, shotOf, added != null, unreadable = success && !usable)
         } ?: CaptureResult.Nothing
 
     /**
      * Copies each source into the scan and appends it as a page, in the given order.
+     * With [shotOf] the photos become further shots of that page, up to its limit.
      * Returns how many could not be added.
      */
-    suspend fun import(sources: List<() -> InputStream?>): Int {
+    suspend fun import(
+        sources: List<() -> InputStream?>,
+        shotOf: String? = null,
+    ): Int {
         if (draft() == null) return 0
         return withContext(Dispatchers.IO) {
             var failed = 0
             for (source in sources) {
                 ensureActive()
-                if (!importOne(source)) failed++
+                if (!importOne(source, shotOf)) failed++
             }
             failed
         }
     }
 
-    private suspend fun importOne(source: () -> InputStream?): Boolean {
+    private suspend fun importOne(
+        source: () -> InputStream?,
+        shotOf: String?,
+    ): Boolean {
         val name = newName()
         try {
             if (store.copy(source, name) && isPhoto(photoFile(name))) {
                 // A new scan from another activity may have removed the file meanwhile.
-                edit { if (photoFile(name).exists()) it.add(Page(name)) else it }
+                edit { draft -> draft.takeIf { photoFile(name).exists() }?.with(name, shotOf) ?: draft }
                 // After the page is stored, so that it survives whatever happens here.
-                suggestOutline(name)
+                if (shotOf == null) suggestOutline(name) else suggestOutline(shotOf, name)
             }
         } catch (ignored: IOException) {
             // Counted as not added.

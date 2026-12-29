@@ -96,7 +96,7 @@ private fun leastSquares(
 }
 
 /** Gaussian elimination with partial pivoting of an augmented matrix, which is changed. */
-private fun solve(matrix: Array<DoubleArray>): DoubleArray? {
+internal fun solve(matrix: Array<DoubleArray>): DoubleArray? {
     val size = matrix.size
     for (column in 0 until size) {
         val pivot = (column until size).maxBy { abs(matrix[it][column]) }

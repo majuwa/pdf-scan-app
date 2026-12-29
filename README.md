@@ -6,6 +6,7 @@ Status: first version. Tested on an emulator with generated pages and with real 
 
 ## Features
 - Take page photos with the camera inside the app, or with the phone's camera app, or add existing photos.
+- A page can have up to 3 shots of the same page, taken with light from different sides. The app aligns them and replaces areas under glare with the print of another shot, only where it can verify that both lie on top of each other. Otherwise it uses one shot alone and says which.
 - While the camera is open, one hint at a time says when the picture is blurred, glare is visible or the phone is tilted. A hint never blocks the shutter.
 - The outline of a new page is suggested when a light page lies completely on a darker, plain surface; curved top and bottom edges are traced too.
 - Correct the four corners, follow a curved page with the handle in the middle of the top and bottom edge (the page is flattened), split a double page into two pages, and turn pages in 90° steps. A strip of 0.4% at each side of the outline is left out, so that the table around the page does not show.
@@ -20,6 +21,7 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Runs on the device unless you start a reading, asks only for the camera, and only when you open it, in English and German. Needs Android 15 or newer.
 
 ## Limits
+- Merging shots was tested on generated pages only, and its thresholds are untuned. It errs towards not combining: pages with little print, bent pages and pages next to a fold often end up with one shot. Shadows of the hand or phone in a further shot can be copied with a replaced area, and something that covers the page only inside the glare area of the first shot would be copied too. Glare that the detector misses is not replaced. Each further shot costs some seconds of rendering once per start of the app; this was not measured on a phone.
 - The camera hints are untuned and see a reduced preview picture: a calm preview does not prove a sharp photo. Washed-out areas below clipping are not found. The camera takes one photo at a time, without flash, zoom or automatic shutter.
 - Without the camera permission the camera app can be opened, but its photo does not come back to the app; add it with "Add photos". This is because Android refuses the camera app's answer to an app that declares the permission and does not hold it.
 - If auto-rotate is locked, a page photographed sideways has to be turned by hand.

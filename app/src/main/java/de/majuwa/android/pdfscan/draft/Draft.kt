@@ -5,10 +5,24 @@ import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.halves
 import kotlinx.serialization.Serializable
 
+/** How many shots a page can have, the first one included. */
+const val MAX_SHOTS = 3
+
+/**
+ * A further photo of the same page, taken with other light. [outline] is null until one was found
+ * or set; the alignment then starts with the outline of the first shot.
+ */
+@Serializable
+data class Shot(
+    val photo: String,
+    val outline: Quad? = null,
+)
+
 /**
  * One page of the scan: the untouched photo and how to render it. [photo] is the name of the file
  * in the draft folder; two pages of one double page share it. [id] identifies the page. A new page
  * takes the name of its photo, as do the pages of drafts from before there were ids.
+ * [shots] are further photos of the page; [photo] stays the first one.
  */
 @Serializable
 data class Page(
@@ -18,7 +32,16 @@ data class Page(
     val correction: Boolean = true,
     val id: String = photo,
     val reduceGlare: Boolean = false,
+    val shots: List<Shot> = emptyList(),
 ) {
+    /** The files of all shots, the first one first. */
+    val photos: List<String>
+        get() = listOf(photo) + shots.map { it.photo }
+
+    /** Whether a further shot can be added. */
+    val hasRoomForShot: Boolean
+        get() = photos.size < MAX_SHOTS
+
     /**
      * The left and right half of this page as it is shown, or null when it cannot be split into two
      * usable pages. The right half gets [newId].
@@ -28,9 +51,22 @@ data class Page(
             val first = left.turned(-quarterTurns)
             val second = right.turned(-quarterTurns)
             // What is stored has to be valid, not only what is shown.
-            (copy(outline = first) to copy(outline = second, id = newId))
-                .takeIf { first.isValid() && second.isValid() }
+            val halved = shots.map { it.halves(quarterTurns) }
+            (
+                copy(outline = first, shots = halved.map { it.first }) to
+                    copy(outline = second, id = newId, shots = halved.map { it.second })
+            ).takeIf { first.isValid() && second.isValid() }
         }
+}
+
+/** This shot for both halves of its page; an outline that cannot be split is dropped. */
+private fun Shot.halves(quarterTurns: Int): Pair<Shot, Shot> {
+    val halved =
+        outline?.turned(quarterTurns)?.halves()?.let { (left, right) ->
+            (left.turned(-quarterTurns) to right.turned(-quarterTurns))
+                .takeIf { it.first.isValid() && it.second.isValid() }
+        }
+    return copy(outline = halved?.first) to copy(outline = halved?.second)
 }
 
 /** The current scan. [pendingCapture] names the photo that the camera app was asked to write. */
@@ -80,6 +116,6 @@ data class Draft(
 
     companion object {
         /** Version of the stored format. */
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }

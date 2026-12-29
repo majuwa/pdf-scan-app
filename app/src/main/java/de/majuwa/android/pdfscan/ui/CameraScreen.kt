@@ -62,6 +62,7 @@ private val TEXT_WIDTH = 480.dp
 fun CameraScreen(
     viewModel: ScanViewModel,
     actions: ScanActions,
+    shotOf: String?,
     messages: @Composable () -> Unit,
 ) {
     val access by viewModel.camera.access.collectAsStateWithLifecycle()
@@ -71,13 +72,15 @@ fun CameraScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = { viewModel.show(Screen.Pages) }) {
+                    IconButton(onClick = { viewModel.show(leaveCamera(shotOf)) }) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                     }
                 },
                 actions = {
                     if (access == CameraAccess.GRANTED) {
-                        TextButton(onClick = actions.takeWithCameraApp) { Text(stringResource(R.string.camera_app)) }
+                        TextButton(onClick = { actions.takeWithCameraApp(shotOf) }) {
+                            Text(stringResource(R.string.camera_app))
+                        }
                     }
                 },
             )
@@ -85,17 +88,17 @@ fun CameraScreen(
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()
         if (access == CameraAccess.GRANTED) {
-            Viewfinder(viewModel.camera, modifier)
+            Viewfinder(viewModel.camera, shotOf, modifier)
         } else {
             CameraAccessNeeded(
                 access = access,
-                onAllow = actions.openCamera,
+                onAllow = { actions.openCamera(shotOf) },
                 onSettings = actions.openAppSettings,
                 onCameraApp = actions.openCameraApp,
                 onAddPhotos = {
-                    // The new pages are to be seen.
-                    viewModel.show(Screen.Pages)
-                    actions.addPhotos()
+                    // What is added is to be seen.
+                    viewModel.show(leaveCamera(shotOf))
+                    if (shotOf == null) actions.addPhotos() else actions.addShotPhotos(shotOf)
                 },
                 modifier = modifier,
             )
@@ -106,6 +109,7 @@ fun CameraScreen(
 @Composable
 private fun Viewfinder(
     camera: CameraRun,
+    shotOf: String?,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -149,9 +153,16 @@ private fun Viewfinder(
             }
             CameraNotice(hint, unavailable || problem, Modifier.align(Alignment.TopCenter))
         }
+        if (shotOf != null) {
+            Text(
+                stringResource(R.string.shot_camera_note),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
         Shutter(enabled = surfaceRequest != null && !problem && !busy, busy = busy) {
             val rotation = view.display.rotation
-            camera.shoot { session.shoot(it, rotation) }
+            camera.shoot(shotOf) { session.shoot(it, rotation) }
         }
     }
 }

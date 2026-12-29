@@ -43,7 +43,7 @@ class DraftStoreTest {
 
             assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
         }
-        assertTrue(json.readText().contains("\"version\":2"))
+        assertTrue(json.readText().contains("\"version\":3"))
         assertEquals(listOf("draft.json"), files())
     }
 
@@ -148,10 +148,59 @@ class DraftStoreTest {
     }
 
     @Test
+    fun `shots are stored and clean-up keeps their files`() {
+        listOf("a", "b", "c", "unused").forEach(::photo)
+        val draft = Draft(pages = listOf(Page("a", shots = listOf(Shot("b", outline), Shot("c")))))
+        loadedStore().save(draft)
+
+        assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
+        assertEquals(listOf("a", "b", "c", "draft.json"), files())
+    }
+
+    @Test
+    fun `a draft of version 2 is loaded with every setting and keeps its photos`() {
+        photo("a")
+        val corner = { x: Double, y: Double -> "{\"x\":$x,\"y\":$y}" }
+        val stored =
+            "{\"topLeft\":${corner(0.1, 0.2)},\"topRight\":${corner(0.9, 0.1)}," +
+                "\"bottomRight\":${corner(0.8, 0.9)},\"bottomLeft\":${corner(0.2, 0.8)}}"
+        json.writeText(
+            "{\"version\":2,\"format\":{\"type\":\"letter\"},\"pages\":[{\"photo\":\"a\",\"outline\":$stored," +
+                "\"quarterTurns\":1,\"correction\":false,\"id\":\"p\",\"reduceGlare\":true}]}",
+        )
+
+        val loaded = DraftStore(folder).load()
+
+        val page = Page("a", outline, quarterTurns = 1, correction = false, id = "p", reduceGlare = true)
+        assertEquals(LoadResult.Loaded(Draft(pages = listOf(page), format = PageFormat.Letter)), loaded)
+        assertEquals(listOf("a", "draft.json"), files())
+    }
+
+    @Test
+    fun `a bad shot outline is dropped and shots beyond the limit leave the list`() {
+        listOf("a", "b", "c", "d").forEach(::photo)
+        val point = Point(0.5, 0.5)
+        val collapsed = Quad(point, point, point, point)
+        val shots = listOf(Shot("b", collapsed), Shot("c", outline), Shot("d"))
+        loadedStore().save(Draft(pages = listOf(Page("a", shots = shots))))
+
+        val loaded = DraftStore(folder).load()
+
+        val expected = Page("a", shots = listOf(Shot("b"), Shot("c", outline)))
+        assertEquals(LoadResult.Loaded(Draft(pages = listOf(expected))), loaded)
+        // Removed by the next clean-up, after the shortened list was read.
+        assertEquals(listOf("a", "b", "c", "draft.json"), files())
+    }
+
+    @Test
+    fun `a shot name that leads outside the folder is refused`() =
+        assertKept("{\"version\":3,\"pages\":[{\"photo\":\"a\",\"shots\":[{\"photo\":\"../outside\"}]}]}")
+
+    @Test
     fun brokenJsonIsLeftUntouched() = assertKept("{\"version\":1,\"pages\":[")
 
     @Test
-    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":3,\"pages\":[],\"added\":true}")
+    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":4,\"pages\":[],\"added\":true}")
 
     @Test
     fun missingVersionIsLeftUntouched() = assertKept("{\"pages\":[]}")

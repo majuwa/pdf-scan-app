@@ -8,7 +8,7 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 
 | Package | Task | Android imports |
 |---|---|---|
-| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction, rules of the camera hints | no |
+| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction, rules of the camera hints, alignment and merge of several shots | no |
 | `text` | recognised words and their places on the page, stored readings, report model and text | no |
 | `pdf` | streaming PDF writer with invisible text layer | no |
 | `llm` | reading difficult areas with a model: transport, OpenRouter client, areas, crops, decision rule, run | no |
@@ -33,6 +33,7 @@ camera of the app / camera app / photo picker
      (orientation is applied to coordinates, not pixels)
   -> PageMap: output page -> photo          (homography; Coons patch with curved edges)
   -> resample in bands to the page format   (at most 300 dpi and 12 MP, no upscaling)
+  -> with further shots: align each with the first one and put its pixels over verified glare areas
   -> glare mask from a small uncorrected rendering; if switched on, sheen lowered inside it
   -> paper white: curved / plane / uniform / none
   -> JPEG
@@ -61,7 +62,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter than a surface of little colour, covers 50 to 95% of the photo, has nothing next to it that differs from the surface (a part that would be cut off), and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
 - A new page is stored with the default outline first. The suggestion replaces only that one, so it never changes an outline that the user set. It does not wait for the render gate and is given up after 10 s.
 - A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
-- Draft version 2 added ids and curve points. Version 1 is read as it is; its page ids are the photo names.
+- Draft version 2 added ids and curve points, version 3 further shots. Older versions are read as they are; the page ids of version 1 are the photo names.
 
 ## Camera
 
@@ -69,6 +70,15 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - Photos: highest 4:3 resolution of the normal mode, JPEG 95, no flash, no location. The rotation of the display at the moment of the shutter goes into EXIF, which `PhotoDecoder` applies. The preview shows the whole 4:3 picture.
 - A photo goes through the same `prepareCapture` / `captureFinished` of `ScanSession` as one of the camera app. `CameraRun` refuses a second shutter press until the photo is stored or has failed, gives up after 30 s, and keeps the photo when the screen was left. A file that CameraX finishes after that is removed at the next load.
 - Hints: at most every 250 ms the brightness plane of a frame (about 1280 x 960) is checked by `FrameCheck` in the middle 80 %. Glare is a clipped spot in unclipped surroundings; blur is a small share of an edge falling into one pixel. Tilt comes from the gravity sensor, 12 to 50 degrees. `HintFilter` shows one hint, blur before glare before tilt, after two checks that agree. All limits are in `FrameThresholds` and untuned.
+
+## Several shots
+
+- A page has up to 3 shots: `Page.photo` and `Page.shots`, each further one with an optional outline. Draft version 3; versions 1 and 2 are read as they are. The render key names the shots and `MERGE_VERSION` only when there are any, so keys and paid readings of other pages stay valid.
+- A map leads from the page into each further photo: the outline of that shot (else of the first one), a homography, and a 9 x 12 grid of small offsets. `ShotAligner` finds it with block matching (zero-mean normalised cross-correlation, RANSAC with a fixed seed) on pictures of 256 to 2048 pixels and rates the shot not matched, rough or exact.
+- `MergePlanner` decides per glare area and tile of the glare mask. Pixels of another shot need: that shot exact and clean there, verified print nearby, the same print in place on the seam, a light difference that a smooth gain explains, and a darker result (glare only adds light). `ShotBlend` mixes over about 1 mm.
+- When nothing is replaced, one shot is used for the whole page: the first, or another of the same page that holds all of it with at most half the glare. A shot that is not matched is never used.
+- `PageRenderer` renders the first shot, decodes of each further photo only the part under its tiles, and then corrects the merged picture: at most one decoded photo and one output bitmap at a time. The alignment holds greyscale pictures of about 20 MB. The last 32 plans are kept in memory, so that thumbnail, preview and export agree.
+- All limits are in `MergeThresholds` and untuned.
 
 ## Text layer
 

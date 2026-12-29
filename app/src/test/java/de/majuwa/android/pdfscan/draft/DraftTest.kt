@@ -80,6 +80,23 @@ class DraftTest {
     }
 
     @Test
+    fun `splitting splits the outline of every shot and shares the files`() {
+        val outline = Quad(Point(0.1, 0.2), Point(0.9, 0.2), Point(0.9, 0.8), Point(0.1, 0.8))
+        val narrow = Quad(Point(0.45, 0.1), Point(0.53, 0.1), Point(0.53, 0.9), Point(0.45, 0.9))
+        val page = Page("a", outline, shots = listOf(Shot("b", outline), Shot("c", narrow)))
+
+        val (left, right) = checkNotNull(page.halves("new"))
+
+        assertEquals(listOf("a", "b", "c"), left.photos)
+        assertEquals(left.photos, right.photos)
+        assertEquals(left.outline, left.shots[0].outline)
+        assertEquals(right.outline, right.shots[0].outline)
+        // An outline that cannot be split is dropped.
+        assertNull(left.shots[1].outline)
+        assertNull(right.shots[1].outline)
+    }
+
+    @Test
     fun `a page too narrow to split stays as it is`() {
         val narrow = Quad(Point(0.45, 0.1), Point(0.53, 0.1), Point(0.53, 0.9), Point(0.45, 0.9))
         val scan = Draft().add(Page("a", narrow))

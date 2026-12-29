@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import de.majuwa.android.pdfscan.draft.MAX_SHOTS
 import de.majuwa.android.pdfscan.ui.Message
 import de.majuwa.android.pdfscan.ui.PdfScanTheme
 import de.majuwa.android.pdfscan.ui.ScanActions
@@ -33,6 +34,12 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.TakePicture()) { viewModel.captureFinished(it) }
     private val pickPhotos =
         registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { viewModel.importPhotos(it) }
+
+    // A page has room for two further shots.
+    private val pickShots =
+        registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_SHOTS - 1)) {
+            viewModel.importShots(it)
+        }
     private val requestCamera =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             viewModel.camera.answered(it, shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
@@ -52,6 +59,7 @@ class MainActivity : ComponentActivity() {
                 openCameraApp = ::openCameraApp,
                 openAppSettings = ::openAppSettings,
                 addPhotos = ::addPhotos,
+                addShotPhotos = ::addShotPhotos,
                 exportPdf = { exportPdf(withText = true) },
                 exportPdfWithoutText = { exportPdf(withText = false) },
                 shareReport = ::shareReport,
@@ -73,21 +81,21 @@ class MainActivity : ComponentActivity() {
         checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
     /** Shows the camera screen, and asks for the permission when it is missing. */
-    private fun openCamera() {
+    private fun openCamera(shotOf: String?) {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
             viewModel.report(Message.NoCamera)
             return
         }
-        viewModel.show(Screen.Camera())
+        viewModel.show(Screen.Camera(shotOf))
         val granted = cameraGranted()
         viewModel.camera.checked(granted)
         if (!granted) requestCamera.launch(Manifest.permission.CAMERA)
     }
 
     /** The camera app returns its photo to the app. Only possible with the permission. */
-    private fun takeWithCameraApp() {
+    private fun takeWithCameraApp(shotOf: String?) {
         lifecycleScope.launch {
-            viewModel.takePhoto {
+            viewModel.takePhoto(shotOf) {
                 takePicture.launch(FileProvider.getUriForFile(this@MainActivity, "$packageName.photos", it))
             }
         }
@@ -113,7 +121,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun addPhotos() {
+    private fun addPhotos() = pick(pickPhotos::launch)
+
+    private fun addShotPhotos(page: String) {
+        viewModel.prepareShotImport(page)
+        pick(pickShots::launch)
+    }
+
+    private fun pick(launch: (PickVisualMediaRequest) -> Unit) {
         val request =
             PickVisualMediaRequest
                 .Builder()
@@ -121,7 +136,7 @@ class MainActivity : ComponentActivity() {
                 .setOrderedSelection(true)
                 .build()
         try {
-            pickPhotos.launch(request)
+            launch(request)
         } catch (ignored: ActivityNotFoundException) {
             viewModel.report(Message.NoPicker)
         }

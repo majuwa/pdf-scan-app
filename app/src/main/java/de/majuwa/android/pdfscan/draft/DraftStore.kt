@@ -84,7 +84,7 @@ class DraftStore(
         val draft = read() ?: return LoadResult.Unreadable
         writable = true
         val readings = draft.pages.flatMap { listOf(readingName(it.id), modelName(it.id)) }
-        deleteAllBut(draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture) + readings)
+        deleteAllBut(draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture) + readings)
         return LoadResult.Loaded(draft)
     }
 
@@ -163,7 +163,7 @@ class DraftStore(
         try {
             val text = draftFile.readText()
             val version = headerJson.decodeFromString<Header>(text).version
-            // Older versions lack only optional fields: page ids, curved edges and the glare reduction.
+            // Older versions lack only optional fields: page ids, curved edges, glare reduction and shots.
             if (version in 1..Draft.VERSION) {
                 json.decodeFromString<Draft>(text).takeIf(::isUsable)?.let(::repaired)
             } else {
@@ -178,16 +178,26 @@ class DraftStore(
 
     /** Whether the pages can be told apart and no name leads outside the folder. */
     private fun isUsable(draft: Draft): Boolean {
-        val names = draft.pages.map { it.photo } + listOfNotNull(draft.pendingCapture)
+        val names = draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture)
         val uniqueIds = draft.pages.distinctBy { it.id }.size == draft.pages.size
         return names.all(::isPlainName) && uniqueIds
     }
 
     /** One bad outline must not cost the whole scan: that page gets the default one. */
     private fun repaired(draft: Draft): Draft {
-        val pages = draft.pages.map { if (it.outline.isValid()) it else it.copy(outline = Quad.DEFAULT) }
+        val pages = draft.pages.map(::repaired)
         return draft.copy(pages = pages, version = Draft.VERSION)
     }
+
+    /** Shots beyond the limit leave the list only; their files go with the next clean-up. */
+    private fun repaired(page: Page): Page =
+        page.copy(
+            outline = page.outline.takeIf { it.isValid() } ?: Quad.DEFAULT,
+            shots =
+                page.shots.take(MAX_SHOTS - 1).map { shot ->
+                    if (shot.outline?.isValid() == false) shot.copy(outline = null) else shot
+                },
+        )
 
     private fun write(draft: Draft) {
         Files.createDirectories(folder.toPath())

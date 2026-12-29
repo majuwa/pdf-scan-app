@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.imaging.CorrectionModel
+import de.majuwa.android.pdfscan.imaging.MergeSummary
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.render.PageRenderer
 import de.majuwa.android.pdfscan.render.RenderBusyException
@@ -16,10 +17,15 @@ private const val PREVIEW_EDGE = 2048
 private const val PHOTO_EDGE = 2048
 private const val CACHE_BYTES = 24 * 1024 * 1024
 
-/** A rendered page on screen. [correction] is null when correction is switched off. */
+/**
+ * A rendered page on screen. [correction] is null when correction is switched off, [merge] when the
+ * page has one shot. [glareLeft] when the finished page still has glare.
+ */
 class PageImage(
     val bitmap: ImageBitmap,
     val correction: CorrectionModel?,
+    val merge: MergeSummary? = null,
+    val glareLeft: Boolean = false,
 )
 
 /** The pictures the UI shows, all from the app's own renderer. Null means that it cannot be shown. */
@@ -63,7 +69,12 @@ class PageImages(
     ): PageImage? =
         orNull {
             val rendered = renderer.render(photoFile(page.photo), page, format, maxEdge)
-            PageImage(rendered.bitmap.asImageBitmap(), rendered.paper?.model)
+            PageImage(
+                rendered.bitmap.asImageBitmap(),
+                rendered.paper?.model,
+                rendered.merge,
+                rendered.glare.areas().isNotEmpty(),
+            )
         }
 
     private suspend fun <T> orNull(block: suspend () -> T): T? =
