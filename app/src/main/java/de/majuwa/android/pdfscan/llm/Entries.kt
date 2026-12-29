@@ -23,8 +23,11 @@ internal class Entry(
 
     lateinit var box: Box
 
-    /** The line of the page text, or for an area without words the line of the answer. */
-    var line: Int = 0
+    /**
+     * The line of the page text; a fraction between two for a line that was not recognised. For an
+     * area without words the line of the answer.
+     */
+    var line: Double = 0.0
 
     /** Whether a stronger model is still needed. */
     var open = false
@@ -46,26 +49,43 @@ internal class Trimmed(
     val dropped: List<Token>,
 )
 
-/** Drops what stands before the first and after the last word that the recognition read too. */
+/**
+ * Takes out chatter: remarks, and lines before the first or after the last recognised word where
+ * nothing is hidden. Other words there stay, as the recognition may have missed them.
+ */
 internal fun trimEdges(
-    tokens: List<Token>,
+    all: List<Token>,
     ocr: List<OcrWord>,
+    region: Region,
 ): Trimmed {
+    val (tokens, remarks) = withoutRemarks(all, ocr)
     val pairs = align(tokens.map { it.text }, ocr.map { it.word.text })
     val anchored =
         pairs.indices.filter { index ->
             val pair = pairs[index]
             anchors(pair.first?.let { tokens[it].text }, pair.second?.let { ocr[it].word.text })
         }
-    if (anchored.isEmpty()) return Trimmed(tokens, emptyList())
+    if (anchored.isEmpty()) return Trimmed(tokens, remarks)
+    val realLines = anchored.mapNotNull { pairs[it].first }.map { tokens[it].line }.toSet()
+    val hiddenBefore = region.hidden.any { middle(it) < ocr.minOf { word -> word.word.box.top } }
+    val hiddenAfter = region.hidden.any { middle(it) > ocr.maxOf { word -> word.word.box.bottom } }
+
+    fun chatter(index: Int): Boolean {
+        val token = pairs[index].takeIf { it.second == null }?.first ?: return false
+        val before = index < anchored.first() && !hiddenBefore
+        val after = index > anchored.last() && !hiddenAfter
+        // An illegible word is no chatter: it marks a place that has to be listed.
+        return (before || after) && tokens[token].text != null && tokens[token].line !in realLines
+    }
     val outside =
         pairs.indices
-            .filter { (it < anchored.first() || it > anchored.last()) && pairs[it].second == null }
+            .filter(::chatter)
             .mapNotNull { pairs[it].first }
-            // An illegible word is no chatter: it marks a place that has to be listed.
-            .filter { tokens[it].text != null }
             .toSet()
-    return Trimmed(tokens.filterIndexed { i, _ -> i !in outside }, tokens.filterIndexed { i, _ -> i in outside })
+    return Trimmed(
+        tokens.filterIndexed { i, _ -> i !in outside },
+        remarks + tokens.filterIndexed { i, _ -> i in outside },
+    )
 }
 
 /** Lines up both first readings with each other and with the recognised words. */

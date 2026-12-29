@@ -12,7 +12,6 @@ import de.majuwa.android.pdfscan.llm.ModelPage
 import de.majuwa.android.pdfscan.llm.ReadingPages
 import de.majuwa.android.pdfscan.llm.Region
 import de.majuwa.android.pdfscan.llm.RegionCrops
-import de.majuwa.android.pdfscan.llm.RegionReading
 import de.majuwa.android.pdfscan.llm.chooseRegions
 import de.majuwa.android.pdfscan.llm.corrected
 import de.majuwa.android.pdfscan.text.PageText
@@ -25,8 +24,7 @@ suspend fun ScanSession.correctedPage(
     page: Page,
     format: PageFormat,
 ): Corrected? {
-    // Areas over the limits are never asked for, and have to be listed all the same.
-    val read = modelPage(page, format)?.takeIf { it.started || it.regions.any(RegionReading::skipped) } ?: return null
+    val read = modelPage(page, format)?.takeIf { it.counts } ?: return null
     // The report is made on the main thread.
     return withContext(Dispatchers.Default) { read.corrected() }
 }
@@ -60,14 +58,29 @@ class SessionPages(
         return planned.takeIf { session.storeModelPage(id, it) }
     }
 
-    override suspend fun crops(
+    /** The page [id] with the format, if it is still rendered as [renderKey] names it. */
+    private suspend fun current(
         id: String,
-        regions: List<Region>,
-    ): List<RegionCrops>? {
+        renderKey: String,
+    ): Pair<Page, PageFormat>? {
         val draft = session.draft() ?: return null
         val page = draft.pages.firstOrNull { it.id == id } ?: return null
+        return (page to draft.format).takeIf { page.renderKey(draft.format) == renderKey }
+    }
+
+    override suspend fun isCurrent(
+        id: String,
+        renderKey: String,
+    ): Boolean = current(id, renderKey) != null
+
+    override suspend fun crops(
+        id: String,
+        renderKey: String,
+        regions: List<Region>,
+    ): List<RegionCrops>? {
+        val (page, format) = current(id, renderKey) ?: return null
         return try {
-            renderer.crops(session.photoFile(page.photo), page, draft.format, regions)
+            renderer.crops(session.photoFile(page.photo), page, format, regions)
         } catch (ignored: IOException) {
             null
         } catch (ignored: IllegalStateException) {

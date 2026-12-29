@@ -13,7 +13,7 @@ private const val MIN_WORDS_TO_COMPARE = 4
 /** A word of the result: what the PDF holds, on which line, and whether the report lists it. */
 internal data class ReadWord(
     val word: Word,
-    val line: Int,
+    val line: Double,
     val listed: Boolean,
 )
 
@@ -33,15 +33,15 @@ internal fun ocrWords(
     region: Region,
 ): List<OcrWord> = region.lines.flatMap { line -> base.lines[line].words.map { OcrWord(it, line) } }
 
-/** Whether the answer is complete and about as long as the recognised text. */
+/** Whether the answer is complete, about as long as the recognised text, and reads this area. */
 internal fun usable(
     answer: Answer,
-    ocrWords: Int,
+    ocr: List<OcrWord>,
 ): Boolean {
     if (answer.finishReason != "stop") return false
-    val words = parseTranscription(answer.content).size
-    val tooShort = ocrWords >= MIN_WORDS_TO_COMPARE && words < ocrWords * MIN_ANSWER_PART
-    return words > 0 && !tooShort
+    val tokens = parseTranscription(answer.content)
+    val tooShort = ocr.size >= MIN_WORDS_TO_COMPARE && tokens.size < ocr.size * MIN_ANSWER_PART
+    return tokens.isNotEmpty() && !tooShort && readsArea(answer.content, tokens, ocr)
 }
 
 /** Applies the decision rule, or returns null unless both first readings are there and usable. */
@@ -51,24 +51,29 @@ internal fun decide(
     reading: RegionReading,
 ): RegionResult? {
     val ocr = ocrWords(base, reading.region)
-    val first = reading.answer(Step.FIRST)?.takeIf { usable(it, ocr.size) }
-    val second = reading.answer(Step.SECOND)?.takeIf { usable(it, ocr.size) }
+    val first = reading.answer(Step.FIRST)?.takeIf { usable(it, ocr) }
+    val second = reading.answer(Step.SECOND)?.takeIf { usable(it, ocr) }
     if (first == null || second == null) return null
-    val one = trimEdges(parseTranscription(first.content), ocr)
-    val two = trimEdges(parseTranscription(second.content), ocr)
+    val one = trimEdges(parseTranscription(first.content), ocr, reading.region)
+    val two = trimEdges(parseTranscription(second.content), ocr, reading.region)
     val entries = entries(one.tokens, two.tokens, ocr)
-    place(entries, reading.region.box)
+    place(entries, reading.region)
+    val region = reading.region
+    val glaredRegion = region.lines.isEmpty() || glare.any { it.overlaps(region.box) }
     val inGlare =
         entries.associateWith { entry ->
-            reading.region.lines.isEmpty() ||
-                glare.any { it.overlaps(entry.box) }
+            // A word without a recognised one was hidden: where exactly is a guess.
+            if (entry.ocr == null) glaredRegion else glare.any { it.overlaps(entry.box) }
         }
     entries.forEach { it.open = needsMore(it, inGlare.getValue(it)) }
     val extra = mutableListOf<Token>()
     listOf(Step.SONNET, Step.OPUS)
         .mapNotNull { reading.answer(it) }
-        .filter { usable(it, ocr.size) }
-        .forEach { extra += settle(entries, trimEdges(parseTranscription(it.content), ocr).tokens, inGlare) }
+        .filter { usable(it, ocr) }
+        .forEach {
+            extra +=
+                settle(entries, trimEdges(parseTranscription(it.content), ocr, reading.region).tokens, inGlare)
+        }
     val dropped = (one.dropped + two.dropped + extra).mapNotNull { it.text }
     return result(entries, inGlare, dropped)
 }
@@ -170,7 +175,7 @@ private fun result(
     val illegible = mutableListOf<Box>()
     entries.forEachIndexed { index, entry ->
         val text = entry.settled ?: best(entry)
-        val listed = entry.open || inGlare.getValue(entry) || doubted(entry)
+        val listed = entry.open || inGlare.getValue(entry) || doubted(entry) || changes(entry, text)
         when {
             text == null -> {
                 illegible.add(entry.box)
@@ -188,6 +193,16 @@ private fun result(
     }
     return RegionResult(words, unplaced.distinct(), illegible, entries.any { it.open })
 }
+
+/** Whether [text] is not what the recognition read there, or the recognition read nothing. */
+private fun changes(
+    entry: Entry,
+    text: String?,
+): Boolean =
+    entry.ocr
+        ?.word
+        ?.text
+        ?.let(::normalised) != text?.let(::normalised)
 
 /** Whether any reading marked the word or the readings differ. */
 private fun doubted(entry: Entry): Boolean =

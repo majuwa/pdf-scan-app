@@ -19,8 +19,8 @@ class HttpResponse(
     val retryAfterSeconds: Long? = null,
 )
 
-/** The service did not answer in time. The request may have been billed. */
-class TransportTimeoutException : IOException("The service did not answer in time")
+/** The request was sent and brought no usable answer. It may have been billed. */
+class RequestSentException : IOException("The request was sent and brought no answer")
 
 /** A request on its way. */
 fun interface HttpCall {

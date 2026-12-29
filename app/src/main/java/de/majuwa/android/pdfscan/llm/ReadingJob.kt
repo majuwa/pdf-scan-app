@@ -18,9 +18,16 @@ interface ReadingPages {
     /** The stored model page of the current rendering, else a new one that is stored, or null. */
     suspend fun plan(id: String): ModelPage?
 
-    /** The pictures of the areas, or null when the page cannot be rendered. */
+    /** Whether the page is still rendered as [renderKey] names it. */
+    suspend fun isCurrent(
+        id: String,
+        renderKey: String,
+    ): Boolean
+
+    /** The pictures of the areas, or null when the page cannot be rendered or looks different by now. */
     suspend fun crops(
         id: String,
+        renderKey: String,
         regions: List<Region>,
     ): List<RegionCrops>?
 
@@ -47,11 +54,19 @@ class RunSettings(
         }
 }
 
-/** What is left to read. */
-data class Pending(
-    val pages: List<String>,
+/** A page with something to read, as it looked when its areas were counted. */
+data class PendingPage(
+    val id: String,
+    val renderKey: String,
     val areas: Int,
 )
+
+/** What is left to read. */
+data class Pending(
+    val pages: List<PendingPage>,
+) {
+    val areas: Int get() = pages.sumOf { it.areas }
+}
 
 /** How a run ended. [stopped] says why it ended early. */
 data class RunOutcome(
@@ -75,16 +90,14 @@ class ReadingJob(
         ids: List<String>,
         strict: Boolean,
     ): Pending {
-        val open = mutableListOf<String>()
-        var areas = 0
+        val open = mutableListOf<PendingPage>()
         for (id in ids) {
             currentCoroutineContext().ensureActive()
             val page = pages.plan(id) ?: continue
             val count = page.regions.count { page.nextStep(it, strict, emptySet()) != null }
-            if (count > 0) open.add(id)
-            areas += count
+            if (count > 0) open.add(PendingPage(id, page.renderKey, count))
         }
-        return Pending(open, areas)
+        return Pending(open)
     }
 
     /** Asks for what is missing on the pages of [pending]. Can be cancelled. */
@@ -96,10 +109,10 @@ class ReadingJob(
         val run = Run(settings, pending.areas, progress)
         // Marked first, so that the report lists what a run that ends early has left.
         pending.pages.forEach { run.start(it) }
-        for (id in pending.pages) {
+        for (page in pending.pages) {
             currentCoroutineContext().ensureActive()
             if (run.stopped != null) break
-            run.page(id)
+            run.page(page)
         }
         return run.outcome()
     }
@@ -120,20 +133,25 @@ class ReadingJob(
         fun outcome() =
             RunOutcome(read, (total - read).coerceAtLeast(0), budget.used, cost, stopped, unavailable.toSet())
 
-        suspend fun start(id: String) {
-            val page = pages.plan(id) ?: return
-            if (!page.started) saved(id, page.copy(started = true))
+        /** The stored plan of the page as it was counted, or null when it has changed. */
+        private suspend fun planOf(pending: PendingPage): ModelPage? =
+            pages.plan(pending.id)?.takeIf { it.renderKey == pending.renderKey }
+
+        suspend fun start(pending: PendingPage) {
+            val page = planOf(pending) ?: return
+            if (!page.started) saved(pending.id, page.copy(started = true))
         }
 
-        suspend fun page(id: String) {
-            var page = pages.plan(id) ?: return
+        /** A page that changed since it was counted is left, and its areas with it. */
+        suspend fun page(pending: PendingPage) {
+            var page = planOf(pending) ?: return
             val open = page.regions.indices.filter { next(page, it) != null }
             if (open.isEmpty()) return
-            val crops = pages.crops(id, open.map { page.regions[it].region }) ?: return
+            val crops = pages.crops(pending.id, page.renderKey, open.map { page.regions[it].region }) ?: return
             for ((index, crop) in open.zip(crops)) {
                 if (stopped != null) return
                 progress(++started, total)
-                page = area(id, page, index, crop) ?: return
+                page = area(pending.id, page, index, crop) ?: return
                 if (next(page, index) == null && decide(page.base, page.glare, page.regions[index]) != null) read++
             }
         }
@@ -167,18 +185,28 @@ class ReadingJob(
             while (step != null && stopped == null) {
                 currentCoroutineContext().ensureActive()
                 val asked = step
-                val words = ocrWords(page.base, page.regions[index].region).size
+                val reading = page.regions[index]
                 val images = if (asked == Step.SECOND) crops.second else crops.first
-                val body = requestBody(settings.model(asked), asked, words, images, settings.strict)
+                val words = expectedWords(page.base, reading.region)
+                val retry = reading.answers(asked).isNotEmpty()
+                val body = requestBody(settings.model(asked), asked, words, images, settings.strict, retry)
                 val refusal =
-                    client.complete(settings.key, body, asked, settings.model(asked), budget) { answer ->
-                        cost += answer.cost
-                        val regions = page.regions.toMutableList()
-                        regions[index] = regions[index].with(answer)
-                        page = page.copy(regions = regions)
-                        changed = !pages.save(id, page)
-                    }
-                if (changed) return null
+                    client.complete(
+                        settings.key,
+                        body,
+                        asked,
+                        settings.model(asked),
+                        budget,
+                        wanted = { pages.isCurrent(id, page.renderKey) },
+                        store = { answer ->
+                            cost += answer.cost
+                            val regions = page.regions.toMutableList()
+                            regions[index] = regions[index].with(answer)
+                            page = page.copy(regions = regions)
+                            changed = !pages.save(id, page)
+                        },
+                    )
+                if (changed || refusal == Refusal.CHANGED) return null
                 if (refusal != null && !handle(refusal, asked)) break
                 step = next(page, index)
             }
@@ -198,7 +226,7 @@ class ReadingJob(
                     true
                 }
 
-                refusal == Refusal.REJECTED || refusal == Refusal.FAILED -> {
+                refusal == Refusal.REJECTED || refusal == Refusal.FAILED || refusal == Refusal.FLAGGED -> {
                     false
                 }
 

@@ -1,5 +1,6 @@
 package de.majuwa.android.pdfscan.llm
 
+import de.majuwa.android.pdfscan.text.PageText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -31,13 +32,30 @@ private const val MAX_TOKENS = 12_000
 /** Words expected in an area where the recognition read none. */
 internal const val UNKNOWN_WORDS = 150
 
+/** An A4 page full of text holds about this many words. */
+private const val WORDS_PER_PAGE = 1000
+private const val MIN_WORDS = 40
+
+/** The words to expect: recognised ones, or more where the area is large for them. */
+internal fun expectedWords(
+    base: PageText,
+    region: Region,
+): Int {
+    val recognised = region.lines.sumOf { base.lines[it].words.size }
+    val byArea = (region.keep.sumOf { it.area } * WORDS_PER_PAGE).toInt()
+    return maxOf(recognised, byArea, MIN_WORDS)
+}
+
+/** [retry] is set after an answer that reached its limit. */
 internal fun maxTokens(
     step: Step,
     words: Int,
+    retry: Boolean = false,
 ): Int {
     val expected = if (words == 0) UNKNOWN_WORDS else words
     val reasoning = if (step.reasons) REASONING_TOKENS else 0
-    return (BASE_TOKENS + reasoning + expected * TOKENS_PER_WORD).coerceAtMost(MAX_TOKENS)
+    val limit = (BASE_TOKENS + reasoning + expected * TOKENS_PER_WORD).coerceAtMost(MAX_TOKENS)
+    return if (retry) limit * 2 else limit
 }
 
 private val Step.reasons: Boolean get() = this == Step.SONNET || this == Step.OPUS
@@ -49,11 +67,12 @@ internal fun requestBody(
     words: Int,
     images: List<ByteArray>,
     strict: Boolean,
+    retry: Boolean = false,
 ): ByteArray {
     val body: JsonObject =
         buildJsonObject {
             put("model", model)
-            put("max_tokens", maxTokens(step, words))
+            put("max_tokens", maxTokens(step, words, retry))
             putJsonArray("messages") {
                 addJsonObject {
                     put("role", "user")

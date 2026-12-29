@@ -16,9 +16,19 @@ internal fun parseTranscription(content: String): List<Token> {
     content
         .lines()
         .filterNot { it.trim().startsWith("```") }
-        .forEachIndexed { line, text -> LineParser(text, line, tokens).parse() }
+        .forEachIndexed { line, text -> LineParser(withoutMarkdown(text), line, tokens).parse() }
     return tokens
 }
+
+private val HEADING = Regex("^\\s*#{1,6}\\s+")
+private val STRONG = Regex("\\*\\*|__|`")
+
+/** A single star or underscore around words; one alone is printed text. */
+private val EMPHASIS = Regex("(?<![\\p{L}\\p{N}])([*_])(?=\\S)(.+?)(?<=\\S)\\1(?![\\p{L}\\p{N}])")
+
+/** Removes the marks of headings and emphasis, which models add although the page has none. */
+private fun withoutMarkdown(line: String): String =
+    line.replace(HEADING, "").replace(STRONG, "").replace(EMPHASIS, "$2")
 
 private class LineParser(
     private val text: String,

@@ -108,7 +108,7 @@ class UrlTransportTest {
     fun `no answer in time and too large an answer fail without a detail of the request`() {
         serve(null)
         val timeout = send(UrlTransport(readTimeout = 100.milliseconds)).exceptionOrNull()
-        assertTrue(timeout is TransportTimeoutException)
+        assertTrue(timeout is RequestSentException)
 
         val other = UrlTransportTest()
         other.serve(other.reply("200 OK", "", "x".repeat(100)))
@@ -130,5 +130,42 @@ class UrlTransportTest {
         call.cancel()
 
         assertTrue(done.await(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `a cancel while connecting uploads nothing`() {
+        serve(null)
+        var call: HttpCall? = null
+        val started = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val transport =
+            UrlTransport(connected = {
+                assertTrue(started.await(10, TimeUnit.SECONDS))
+                call?.cancel()
+            })
+        val url = "http://127.0.0.1:${server.localPort}/x"
+        var failure: Throwable? = null
+        call =
+            transport.start(HttpRequest(url, emptyMap(), "SECRET-PAGE".toByteArray())) {
+                failure = it.exceptionOrNull()
+                done.countDown()
+            }
+        started.countDown()
+
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        Thread.sleep(200)
+
+        assertFalse(failure is RequestSentException)
+        assertFalse(synchronized(requests) { requests.any { "SECRET-PAGE" in it } })
+    }
+
+    @Test
+    fun `a connection lost after the body was sent is told from one that never stood`() {
+        serve("")
+        assertTrue(send().exceptionOrNull() is RequestSentException)
+
+        close()
+        val refused = send().exceptionOrNull()
+        assertTrue(refused != null && refused !is RequestSentException)
     }
 }

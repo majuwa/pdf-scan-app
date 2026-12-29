@@ -35,7 +35,8 @@ fun chooseRegions(
             // A glare area may hide more than the recognised words: what of it holds no other word is kept too.
             val touched = unclaimed.filter { area -> keep.any { it.overlaps(area) } }
             unclaimed.removeAll(touched)
-            Region(group, keep + hidden(touched, covered, lines, group))
+            val parts = hidden(touched, covered, lines, group)
+            Region(group, keep + parts, parts)
         }
     val words = lines.flatMap { it.words }
     val withoutText =
@@ -47,7 +48,7 @@ fun chooseRegions(
                 } else {
                     covered.filter { part -> part.overlaps(area) && words.none { it.box.overlaps(part) } }
                 }
-            parts.takeIf { it.isNotEmpty() }?.let { Region(emptyList(), it) }
+            parts.takeIf { it.isNotEmpty() }?.let { Region(emptyList(), it, it) }
         }
     return limited(withText + withoutText, covered)
 }

@@ -47,8 +47,14 @@ class ReadingRunTest {
                 }
             }
 
+            override suspend fun isCurrent(
+                id: String,
+                renderKey: String,
+            ) = true
+
             override suspend fun crops(
                 id: String,
+                renderKey: String,
                 regions: List<Region>,
             ) = regions.map { RegionCrops(emptyList(), emptyList()) }
 

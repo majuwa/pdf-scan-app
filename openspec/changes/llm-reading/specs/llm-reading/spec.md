@@ -28,6 +28,10 @@ The system SHALL read each area twice and SHALL accept a word without escalation
 ### Requirement: Never pay twice
 The system SHALL store every finished reading and SHALL NOT request it again for an unchanged page.
 
+#### Scenario: Truncated answer
+- **WHEN** an answer is cut at its limit of words
+- **THEN** it is asked for once more with a higher limit
+
 #### Scenario: Cancel and resume
 - **WHEN** the user cancels and starts again
 - **THEN** only the missing readings are requested
@@ -42,3 +46,25 @@ The system SHALL stop with a clear message on an invalid key or missing credit, 
 #### Scenario: Limit reached
 - **WHEN** a run reaches its limit of calls or uploaded area
 - **THEN** the remaining areas are listed in the report
+
+#### Scenario: Refused content
+- **WHEN** moderation refuses the content of one area
+- **THEN** the run goes on with the next area
+
+### Requirement: Only real text replaces recognised text
+The system SHALL NOT put refusals or remarks of a model into the PDF, and SHALL keep the recognised text where an answer is not confirmed by enough of the recognised words.
+
+#### Scenario: Refusal
+- **WHEN** a model answers that it cannot transcribe the crop
+- **THEN** the recognised text stays and the area is listed
+
+#### Scenario: Line hidden by glare
+- **WHEN** a model reads a line that was not recognised under glare
+- **THEN** the line is put where the glare is and its words are listed
+
+### Requirement: Only the counted pages
+The system SHALL upload nothing of a page that changed after its areas were named to the user.
+
+#### Scenario: Edit during a run
+- **WHEN** the user edits a page while a run reads
+- **THEN** no further request is made for that page
