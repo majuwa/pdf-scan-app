@@ -9,3 +9,13 @@
 8. Models: `anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.6`, `anthropic/claude-opus-5.6`, editable in settings.
 9. UI: settings dialog (key, test key, strict privacy, models, remove key); in the report screen "Read with AI", after consent on first use, naming the number of areas and what is uploaded; progress and cancel. Without a key the button leads to the settings.
 10. Not verifiable here: whether `data_collection: deny` still routes to Opus, and real cost and accuracy. Documented as such.
+
+## Notes from implementation
+- The plan of a page is stored with the recognised text it was made from, so resume and export do not depend on recognising again.
+- Text before the first and after the last OCR word of an area is dropped as decided, and also listed in the report; illegible marks there are kept.
+- A region is a set of rectangles: its lines across the width of their block, plus the covered parts of glare that touches them and hold no other word. Blocks are divided after 12 lines.
+- A confident OCR word outside glare counts as an earlier unmarked reading when a stronger model is compared.
+- "Test key" sends the key before any consent; it sends nothing else.
+- Cancelling disconnects the request in flight, which may still be billed and is asked again on the next run. An answer that already arrived is stored.
+- Consent is asked once and removed with the key. Leaving the report withdraws an open question.
+- Not built: a check that a glare area without words holds text at all. A model may answer for a picture; the words are then listed as glare words.

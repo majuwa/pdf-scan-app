@@ -70,7 +70,7 @@ class RecognitionTest {
     }
 
     @Test
-    fun theInstalledAppHasNoNetworkAccessAndNoUsageReporting() {
+    fun theInstalledAppAsksForTheInternetOnlyAndHasNoUsageReporting() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val flags =
             PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
@@ -81,7 +81,7 @@ class RecognitionTest {
             )
 
         val permissions = info.requestedPermissions.orEmpty().filter { it.startsWith("android.permission.") }
-        assertEquals(emptyList<String>(), permissions)
+        assertEquals(listOf("android.permission.INTERNET"), permissions)
         val components = info.services.orEmpty().map { it.name } + info.receivers.orEmpty().map { it.name }
         assertEquals(emptyList<String>(), components.filter { "datatransport" in it })
     }

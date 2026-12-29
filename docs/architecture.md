@@ -11,13 +11,15 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 | `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction | no |
 | `text` | recognised words and their places on the page, stored readings, report model and text | no |
 | `pdf` | streaming PDF writer with invisible text layer | no |
+| `llm` | reading difficult areas with a model: transport, OpenRouter client, areas, crops, decision rule, run | no |
+| `settings` | model settings; API key encrypted with the Android Keystore | only the Keystore and preferences files |
 | `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
 | `render` | decode photo, render page, encode JPEG, recognise text, export | yes |
 | `ui` | theme, page list, page editor, review report, `ViewModel` | yes |
 
 `MainActivity` owns the calls to other apps: camera, photo picker, file dialog and share sheet.
 
-`imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging` and `pdf` those from `text`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
+`imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging`, `text` and `llm`, `pdf` those from `text`, `llm` those from `text` and `imaging`, and the report in `text` the result type of `llm`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
@@ -67,7 +69,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - The page is encoded as JPEG before recognition starts, because recognition ends with the bitmap recycled. Both see the same uncompressed pixels.
 - A failure is a `RecognitionException` with the page number; no file is written. The user may export again without text and chooses the location again, because the empty document of the failed export is deleted.
 - The PDF has one Type0 font per file (`Identity-H`, CIDFontType2), written only when a page has words. It embeds the glyphless font of Tesseract (`NOTICE`); every CID shows its one empty glyph, half as wide as the text size. Words are drawn with render mode 3. All words of a line share one size and baseline (the medians of their box heights and bottoms), so that readers keep them in one line; each word has its own `x` and `Tz` so that it spans its box in width. Characters outside the BMP and control characters are dropped.
-- The manifest removes `INTERNET`, `ACCESS_NETWORK_STATE` and the `datatransport` services and receiver that ML Kit brings.
+- The manifest removes `ACCESS_NETWORK_STATE` and the `datatransport` services and receiver that ML Kit brings. Without the backend service its reporting has no destination, which matters because the app has `INTERNET` for reading with a model.
 
 ## Glare
 
@@ -80,6 +82,16 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - A `PageReading` holds the recognised text (with the number of the OCR block of each line) and the glare areas of one rendering. Its render key names photo, outline, turns, correction, glare reduction, format and `RENDERER_VERSION`; text and glare have their own versions (`OCR_VERSION`, `GLARE_VERSION`). A change to glare detection or sheen reduction also raises `RENDERER_VERSION`, because it changes the pixels.
 - Readings are stored as `reading-<pageId>.json` next to the draft, written only through `ScanSession`, and only while the page exists with that key. They are deleted with their page; a damaged one is ignored.
 - `ReportBuilder` reads only pages without a current reading; a recognition that fails keeps the stored text. A word is uncertain when its box overlaps a tile under glare or its confidence is below 0.6. The export uses the stored text of a matching reading and recognises the other pages; it does not store readings itself.
+
+## Reading with a model
+
+- `chooseRegions` picks uncertain OCR lines (merged within their block, at most 12 lines) across the width of the block, and glare without words. At most 12 areas and 60 % of a page; glare first.
+- The plan of a page (`ModelPage`: render key, recognised text it was made from, areas, answers) is stored as `model-<pageId>.json`, written only through `ScanSession` while the page still has that key. It is made once per rendering, so nothing is asked twice. The corrected text is computed from it (`corrected()`), by the report and the export alike.
+- `crops` renders without colour correction and sheen reduction, cuts all areas, releases the bitmap, then blanks, scales and encodes (colour and CLAHE grey). No gate or bitmap is held during requests.
+- `ReadingJob` asks one request at a time, at most 40 per run. `OpenRouter` stores a received answer also when the caller is cancelled. Retries: 408, 429, 503, 529, three times, `Retry-After` up to 60 s. Never after a timeout, 502 or 524.
+- `decide` aligns the two readings with each other and with the OCR words. Edge text without an OCR counterpart is dropped from the text and listed. A word is settled by a stronger model only when it agrees with an earlier unmarked reading.
+- `ReadingRun` is one per process (`SharedScan`), with its own scope. It ends with the process.
+- The key is never in a saved instance state, an exception message or a `toString`. `UrlTransport` follows no redirects and uses fixed-length streaming, so the platform does not send a POST twice.
 
 ## App
 
@@ -176,5 +188,5 @@ Two activities, after the scan session was shared (same emulator): a page delete
 |---|---|
 | Text-line or neural dewarping | another `PageMap` |
 | PDF import | another source of photo files |
-| LLM reading | stored `PageReading`: glare areas, uncertain words, text blocks |
-| OpenRouter | crops of rendered pages; the app must work without a key |
+| Sign-in with PKCE | `settings` |
+| Background reading | `ReadingRun`, stored model pages |

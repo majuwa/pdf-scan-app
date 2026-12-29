@@ -2,10 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- ML Kit brings these for its usage reporting. Recognition runs without any of them. -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
+    <!-- Only for reading with a model, which the user starts with their own key. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- ML Kit brings this for its usage reporting. Its transport is removed below, so that it
+         cannot send anything although the app may use the network. -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />

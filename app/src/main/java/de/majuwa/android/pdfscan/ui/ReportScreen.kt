@@ -2,7 +2,6 @@ package de.majuwa.android.pdfscan.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +62,21 @@ private class ResourceWords(
 
     override fun page(number: Int) = resources.getString(R.string.page_number, number)
 
-    override fun area(position: Position): String {
+    override fun area(position: Position): String = at(R.string.report_glare, position)
+
+    override fun line(line: UncertainLine) =
+        resources.getString(R.string.report_uncertain, line.words.joinToString(", "), line.line)
+
+    override fun notRead(position: Position) = at(R.string.report_not_read, position)
+
+    override fun illegible(position: Position) = at(R.string.report_illegible, position)
+
+    override fun unplaced(words: List<String>) = resources.getString(R.string.report_unplaced, words.joinToString(", "))
+
+    private fun at(
+        text: Int,
+        position: Position,
+    ): String {
         val vertical =
             when (position.vertical) {
                 Vertical.TOP -> R.string.position_top
@@ -76,15 +89,8 @@ private class ResourceWords(
                 Horizontal.CENTRE -> R.string.position_centre
                 Horizontal.RIGHT -> R.string.position_right
             }
-        return resources.getString(
-            R.string.report_glare,
-            resources.getString(vertical),
-            resources.getString(horizontal),
-        )
+        return resources.getString(text, resources.getString(vertical), resources.getString(horizontal))
     }
-
-    override fun line(line: UncertainLine) =
-        resources.getString(R.string.report_uncertain, line.words.joinToString(", "), line.line)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,7 +124,8 @@ fun ReportScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+            ModelPanel(viewModel.reading, viewModel.models, Modifier.widthIn(max = REPORT_WIDTH).fillMaxWidth())
             when (val shown = state) {
                 is ReportState.Working -> {
                     Working(shown) { viewModel.show(Screen.Pages) }

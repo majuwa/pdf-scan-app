@@ -2,7 +2,6 @@ package de.majuwa.android.pdfscan.draft
 
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Quad
-import de.majuwa.android.pdfscan.text.PageReading
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -162,25 +161,11 @@ class ScanSession(
         }
     }
 
-    /** The stored reading of [page] as it is rendered in [format], or null. */
-    suspend fun reading(
-        page: Page,
-        format: PageFormat,
-    ): PageReading? = onScan { store.readReading(page.id)?.takeIf { it.renderKey == page.renderKey(format) } }
-
-    /**
-     * Stores [reading] for the page [id], unless that page is gone or is rendered differently by
-     * now.
-     */
-    suspend fun storeReading(
+    /** Runs [block] with the page [id], or null when it is gone, on the thread of all changes. */
+    internal suspend fun <T> onPage(
         id: String,
-        reading: PageReading,
-    ) {
-        onScan { draft ->
-            val page = draft.pages.firstOrNull { it.id == id }
-            if (page?.renderKey(draft.format) == reading.renderKey) store.writeReading(id, reading)
-        }
-    }
+        block: (DraftStore, Page?, PageFormat) -> T,
+    ): T? = onScan { draft -> block(store, draft.pages.firstOrNull { it.id == id }, draft.format) }
 
     /**
      * Makes two pages of [page], its left and right half. Both use its photo. Nothing happens when
