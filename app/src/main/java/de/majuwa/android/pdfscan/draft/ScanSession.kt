@@ -1,6 +1,8 @@
 package de.majuwa.android.pdfscan.draft
 
+import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.text.PageReading
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +79,10 @@ private fun DraftStore.copy(
     return true
 }
 
+private fun ScanState.draftOrNull(): Draft? = (this as? ScanState.Ready)?.draft
+
+private fun Draft?.uses(photo: String): Boolean = this?.pages.orEmpty().any { it.photo == photo }
+
 /**
  * The current scan and every change to it. A change is visible in [state] only after it was stored,
  * and photo files are deleted only after that. All calls wait for [load]. One instance serves every
@@ -128,7 +134,7 @@ class ScanSession(
                     LoadResult.Unreadable -> ScanState.Unreadable
                 }
             // Its owner was in an earlier process, but its result can still arrive.
-            abandoned.set(current()?.pendingCapture != null)
+            abandoned.set(mutableState.value.draftOrNull()?.pendingCapture != null)
             loaded.complete(Unit)
         }
     }
@@ -136,7 +142,7 @@ class ScanSession(
     /** The scan, or null when it cannot be read. */
     suspend fun draft(): Draft? {
         withTimeoutOrNull(loadTimeout) { loaded.await() } ?: throw IOException("The scan was not loaded in time")
-        return current()
+        return mutableState.value.draftOrNull()
     }
 
     suspend fun edit(change: (Draft) -> Draft) {
@@ -151,7 +157,28 @@ class ScanSession(
         onScan {
             val page = it.pages.firstOrNull { page -> page.id == id } ?: return@onScan
             commit(it.delete(id))
-            if (!isPage(page.photo)) remove(page.photo)
+            store.deleteReading(id)
+            if (!mutableState.value.draftOrNull().uses(page.photo)) remove(page.photo)
+        }
+    }
+
+    /** The stored reading of [page] as it is rendered in [format], or null. */
+    suspend fun reading(
+        page: Page,
+        format: PageFormat,
+    ): PageReading? = onScan { store.readReading(page.id)?.takeIf { it.renderKey == page.renderKey(format) } }
+
+    /**
+     * Stores [reading] for the page [id], unless that page is gone or is rendered differently by
+     * now.
+     */
+    suspend fun storeReading(
+        id: String,
+        reading: PageReading,
+    ) {
+        onScan { draft ->
+            val page = draft.pages.firstOrNull { it.id == id }
+            if (page?.renderKey(draft.format) == reading.renderKey) store.writeReading(id, reading)
         }
     }
 
@@ -232,7 +259,11 @@ class ScanSession(
             // The result of a replaced capture leaves the newer one open.
             releaseCapture(name)
             // The name comes from saved state, and a result can be delivered twice.
-            if (name == null || !isPlainName(name) || isPage(name)) return@onScan CaptureResult.Nothing
+            if (name == null || !isPlainName(name) ||
+                mutableState.value.draftOrNull().uses(name)
+            ) {
+                return@onScan CaptureResult.Nothing
+            }
             val done = if (name == pending) it.copy(pendingCapture = null) else it
             val usable = success && photoFile(name).length() > 0 && isPhoto(photoFile(name))
             if (usable) {
@@ -276,19 +307,15 @@ class ScanSession(
             // The temporary read access of the picker is gone.
         } finally {
             // Also when cancelled. The page may be stored by then.
-            if (!isPage(name)) remove(name)
+            if (!mutableState.value.draftOrNull().uses(name)) remove(name)
         }
-        return isPage(name)
+        return mutableState.value.draftOrNull().uses(name)
     }
 
     private suspend fun <T> onScan(block: (Draft) -> T): T? {
         draft() ?: return null
-        return withContext(lane) { current()?.let(block) }
+        return withContext(lane) { mutableState.value.draftOrNull()?.let(block) }
     }
-
-    private fun current(): Draft? = (mutableState.value as? ScanState.Ready)?.draft
-
-    private fun isPage(name: String): Boolean = current()?.pages.orEmpty().any { it.photo == name }
 
     private fun commit(draft: Draft) {
         store.save(draft)

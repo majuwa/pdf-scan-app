@@ -16,7 +16,9 @@ import de.majuwa.android.pdfscan.render.PageRenderer
 import de.majuwa.android.pdfscan.render.PdfExporter
 import de.majuwa.android.pdfscan.render.PhotoDecoder
 import de.majuwa.android.pdfscan.render.RecognitionException
+import de.majuwa.android.pdfscan.render.ReportBuilder
 import de.majuwa.android.pdfscan.render.encode
+import de.majuwa.android.pdfscan.render.read
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,9 +52,17 @@ private class SharedScan(
         )
     private val ocr = MlKitOcrEngine()
     val exporter =
-        PdfExporter(application.cacheDir, { page, format, withText ->
-            renderer.encode(session.photoFile(page.photo), page, format, ocr, withText)
-        })
+        PdfExporter(
+            application.cacheDir,
+            { page, format, withText -> renderer.encode(session.photoFile(page.photo), page, format, ocr, withText) },
+            storedText = { page, format -> session.reading(page, format)?.currentText },
+        )
+    val reports =
+        ReportBuilder(
+            stored = session::reading,
+            read = { page, format -> renderer.read(session.photoFile(page.photo), page, format, ocr) },
+            store = session::storeReading,
+        )
 
     init {
         // Once per process: later it could hit the file of a running export.
@@ -69,9 +79,13 @@ enum class EditorView { OUTLINE, RESULT }
 sealed interface Screen {
     data object Pages : Screen
 
+    data object Report : Screen
+
+    /** Back leads to the report when the page was opened there. */
     data class Editor(
         val page: String,
         val view: EditorView = EditorView.OUTLINE,
+        val fromReport: Boolean = false,
     ) : Screen
 }
 
@@ -118,8 +132,11 @@ class ScanViewModel(
     private val mutableExport = MutableStateFlow<ExportProgress?>(null)
     private val mutableUnreadPage = MutableStateFlow<Int?>(null)
 
+    private val reportRun = ReportRun(viewModelScope, session.state, shared.reports)
+
     val images = PageImages(renderer, session::photoFile)
     val scan: StateFlow<ScanState> = session.state
+    val reportState: StateFlow<ReportState> = reportRun.state
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
     val message: StateFlow<Message?> = mutableMessage.asStateFlow()
     val importing: StateFlow<Boolean> = mutableImporting.asStateFlow()
@@ -132,8 +149,15 @@ class ScanViewModel(
         viewModelScope.launch { session.load() }
     }
 
+    /** The report is made while it is shown, and again each time it is shown. */
     fun show(screen: Screen) {
+        val before = mutableScreen.value
         mutableScreen.value = screen
+        if (screen != Screen.Report) {
+            reportRun.stop()
+        } else if (before != Screen.Report) {
+            reportRun.start()
+        }
     }
 
     fun report(message: Message) {

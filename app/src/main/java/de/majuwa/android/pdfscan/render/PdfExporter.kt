@@ -54,6 +54,8 @@ class PdfExporter(
     /** The last argument says whether the text of the page is wanted. */
     private val renderPage: suspend (Page, PageFormat, Boolean) -> EncodedPage,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** The text that was read on this rendering of the page before, or null. */
+    private val storedText: suspend (Page, PageFormat) -> PageText? = { _, _ -> null },
 ) {
     /** Removes the files of exports that the system stopped. */
     fun deleteLeftovers() {
@@ -111,9 +113,10 @@ class PdfExporter(
             draft.pages.forEachIndexed { index, page ->
                 coroutineContext.ensureActive()
                 progress(index + 1, draft.pages.size)
+                val known = if (withText) storedText(page, draft.format) else null
                 val encoded =
                     try {
-                        renderPage(page, draft.format, withText)
+                        renderPage(page, draft.format, withText && known == null)
                     } catch (e: OcrException) {
                         throw RecognitionException(index + 1, e)
                     }
@@ -123,7 +126,7 @@ class PdfExporter(
                     encoded.heightPx,
                     encoded.widthMm,
                     encoded.heightMm,
-                    encoded.text,
+                    known ?: encoded.text,
                 )
             }
             writer.finish()

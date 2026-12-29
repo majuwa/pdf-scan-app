@@ -20,14 +20,14 @@ internal class Tile(
     val luma: Double = luma(colour[0], colour[1], colour[2])
 }
 
-private fun luma(
+internal fun luma(
     red: Double,
     green: Double,
     blue: Double,
 ): Double = 0.299 * red + 0.587 * green + 0.114 * blue
 
 /** The value at [fraction] (0..1) of an ascending array. */
-private fun DoubleArray.percentile(fraction: Double): Double = this[(fraction * (size - 1)).roundToInt()]
+internal fun DoubleArray.percentile(fraction: Double): Double = this[(fraction * (size - 1)).roundToInt()]
 
 /** The tile statistics of a page image; the last tile of a row or column takes the remaining pixels. */
 internal class TileGrid(

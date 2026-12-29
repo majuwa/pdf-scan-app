@@ -232,6 +232,37 @@ class PdfExporterTest {
     }
 
     @Test
+    fun `stored text is used and only the other pages are recognised`() {
+        val recognised = mutableListOf<String>()
+        val exporter =
+            PdfExporter(
+                temporary.root,
+                { page, format, withText ->
+                    if (withText) recognised += page.photo
+                    EncodedPage(ByteArray(4), 10, 14, format.shortMm, format.longMm)
+                },
+                storedText = { page, _ -> words.takeIf { page.photo == "b" } },
+            )
+
+        val pdf = export(exporter)
+
+        assertEquals(listOf("a", "c"), recognised)
+        assertEquals(1, Regex("<00480069> Tj").findAll(pdf).count())
+    }
+
+    @Test
+    fun `an export without text ignores stored text`() {
+        val exporter =
+            PdfExporter(
+                temporary.root,
+                { _, format, _ -> EncodedPage(ByteArray(4), 10, 14, format.shortMm, format.longMm) },
+                storedText = { _, _ -> words },
+            )
+
+        assertFalse(export(exporter, withText = false).contains(" Tj"))
+    }
+
+    @Test
     fun `old export files are removed and other files stay`() {
         val old = File(temporary.root, "export-123.pdf").apply { writeText("part") }
         val other = File(temporary.root, "other.pdf").apply { writeText("keep") }

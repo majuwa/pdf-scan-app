@@ -1,0 +1,50 @@
+package de.majuwa.android.pdfscan.render
+
+import de.majuwa.android.pdfscan.draft.Draft
+import de.majuwa.android.pdfscan.draft.Page
+import de.majuwa.android.pdfscan.imaging.PageFormat
+import de.majuwa.android.pdfscan.text.PageReading
+import de.majuwa.android.pdfscan.text.PageReport
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.IOException
+
+/** Makes the review report, reading only the pages that have no current reading. */
+class ReportBuilder(
+    private val stored: suspend (Page, PageFormat) -> PageReading?,
+    private val read: suspend (Page, PageFormat) -> PageReading,
+    private val store: suspend (String, PageReading) -> Unit,
+) {
+    /** [progress] gets the number of the page in work and the page count. Can be cancelled. */
+    suspend fun build(
+        draft: Draft,
+        progress: (Int, Int) -> Unit,
+    ): List<PageReport> =
+        draft.pages.mapIndexed { index, page ->
+            currentCoroutineContext().ensureActive()
+            progress(index + 1, draft.pages.size)
+            PageReport.of(page.id, index + 1, reading(page, draft.format))
+        }
+
+    private suspend fun reading(
+        page: Page,
+        format: PageFormat,
+    ): PageReading? {
+        val known = stored(page, format)
+        if (known?.currentText != null && known.currentGlare != null) return known
+        val made =
+            try {
+                read(page, format)
+            } catch (ignored: IOException) {
+                return null
+            } catch (ignored: RenderBusyException) {
+                return null
+            }
+        try {
+            store(page.id, made)
+        } catch (ignored: IOException) {
+            // The report is complete without it; the page is read again next time.
+        }
+        return made
+    }
+}

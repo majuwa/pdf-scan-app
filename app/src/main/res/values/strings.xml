@@ -71,6 +71,24 @@
     <string name="message_exported">PDF saved</string>
     <string name="message_export_failed">The export failed. No finished PDF was written. Try again.</string>
     <string name="message_export_cancelled">Export cancelled</string>
+    <string name="review_report">Review report</string>
+    <string name="share_report">Share</string>
+    <string name="page_open">Open page %1$d</string>
+    <string name="report_working">Checking the pages</string>
+    <string name="report_note">Words that were not recognised at all cannot be listed. Where glare hides them, only the glare area is listed.</string>
+    <string name="report_nothing">Nothing to check</string>
+    <string name="report_text_unread">The text of this page could not be read.</string>
+    <string name="report_page_unread">This page could not be checked.</string>
+    <string name="report_shortened">The report was shortened here.</string>
+    <string name="report_glare">Glare: %1$s, %2$s</string>
+    <string name="report_uncertain">Check \"%1$s\" in: %2$s</string>
+    <string name="position_top">top</string>
+    <string name="position_middle">middle</string>
+    <string name="position_bottom">bottom</string>
+    <string name="position_left">left</string>
+    <string name="position_centre">centre</string>
+    <string name="position_right">right</string>
+
     <plurals name="message_import_failed">
         <item quantity="one">%1$d photo could not be added.</item>
         <item quantity="other">%1$d photos could not be added.</item>

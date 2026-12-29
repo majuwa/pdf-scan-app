@@ -81,7 +81,9 @@ fun PageListScreen(
                 },
             )
         },
-        bottomBar = { if (draft != null) AddAndExport(draft, importing, actions) },
+        bottomBar = {
+            if (draft != null) AddAndExport(draft, importing, actions) { viewModel.show(Screen.Report) }
+        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             when (scan) {
@@ -115,6 +117,7 @@ private fun AddAndExport(
     draft: Draft,
     importing: Boolean,
     actions: ScanActions,
+    onReport: () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = CONTENT_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -131,6 +134,11 @@ private fun AddAndExport(
                 enabled = draft.pages.isNotEmpty() && !importing,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.export_pdf)) }
+            TextButton(
+                onClick = onReport,
+                enabled = draft.pages.isNotEmpty() && !importing,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.review_report)) }
         }
     }
 }

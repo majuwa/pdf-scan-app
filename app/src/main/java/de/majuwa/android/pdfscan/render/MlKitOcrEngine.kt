@@ -56,12 +56,15 @@ private fun Text.toPageText(
     height: Int,
 ): PageText =
     PageText(
-        textBlocks.flatMap { it.lines }.map { line ->
-            TextLine(
-                line.elements.mapNotNull { element ->
-                    element.boundingBox?.let { Word(element.text, it.fractions(width, height), element.confidence) }
-                },
-            )
+        textBlocks.flatMapIndexed { block, textBlock ->
+            textBlock.lines.map { line ->
+                TextLine(
+                    line.elements.mapNotNull { element ->
+                        element.boundingBox?.let { Word(element.text, it.fractions(width, height), element.confidence) }
+                    },
+                    block,
+                )
+            }
         },
     )
 

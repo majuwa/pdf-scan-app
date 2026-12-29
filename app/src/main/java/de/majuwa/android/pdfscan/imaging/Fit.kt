@@ -5,7 +5,7 @@ import de.majuwa.android.pdfscan.imaging.PaperThresholds as Limits
 
 /** Terms of a 2nd-degree polynomial: 1, u, v, u², uv, v². */
 internal const val TERMS = 6
-private const val PLANE_TERMS = 3
+internal const val PLANE_TERMS = 3
 private const val SINGULAR = 1e-10
 
 internal fun basis(
@@ -37,27 +37,33 @@ internal fun fitChannel(
         val median = tiles.map { it.colour[channel] }.toDoubleArray().median()
         return DoubleArray(TERMS).also { it[0] = median }
     }
-    return reweightedFit(tiles, channel, terms)
+    return reweightedFit(tiles, DoubleArray(tiles.size) { tiles[it].colour[channel] }, terms)
 }
 
-private fun reweightedFit(
+/**
+ * Coefficients for [values] at the places of [tiles], with less weight for what lies off the fit.
+ * With [start], the first weights come from the distance to that value.
+ */
+internal fun reweightedFit(
     tiles: List<Tile>,
-    channel: Int,
+    values: DoubleArray,
     terms: Int,
+    start: Double? = null,
 ): DoubleArray? {
     val rows = tiles.map { basis(it.u, it.v) }
-    val values = DoubleArray(tiles.size) { tiles[it].colour[channel] }
-    val weights = DoubleArray(tiles.size) { 1.0 }
+    val weights = DoubleArray(tiles.size) { if (start == null) 1.0 else weightOf(values[it] - start) }
     var coefficients: DoubleArray? = null
     repeat(Limits.FIT_ROUNDS) {
         val solved = leastSquares(rows, values, weights, terms) ?: return null
         coefficients = solved
-        for (i in rows.indices) {
-            val scaled = (values[i] - evaluate(solved, rows[i])) / Limits.FIT_SCALE
-            weights[i] = 1 / (1 + scaled * scaled)
-        }
+        for (i in rows.indices) weights[i] = weightOf(values[i] - evaluate(solved, rows[i]))
     }
     return coefficients
+}
+
+private fun weightOf(residual: Double): Double {
+    val scaled = residual / Limits.FIT_SCALE
+    return 1 / (1 + scaled * scaled)
 }
 
 internal fun evaluate(

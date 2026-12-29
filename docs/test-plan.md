@@ -53,7 +53,16 @@ Still missing: a book page, warm lamp light, originals in full resolution (the c
 | E3 | export, open the PDF | all pages, right order |
 | F1 | at least 10 pages in flight mode, camera app included | D1 to D5 and E1 to E3 pass |
 
-Glare is a known limit of this version and not a failure.
+Destroyed areas are a known limit of this version and not a failure.
+
+For the change `glare-report`, on real photos of glossy pages (none of this was run yet):
+
+| ID | Check | Pass |
+|---|---|---|
+| H1 | report of pages with glare spots | every washed-out area is listed, and its position is right |
+| H2 | report of evenly lit pages, also with sky and tinted boxes | no or few areas; none that is darkened visibly |
+| H3 | compare the result with correction on and off under mild sheen | dark parts darker, no edge or patch visible, nothing invented |
+| H4 | share the report; TalkBack on the report screen | the text arrives; pages and buttons are announced |
 
 For the change `page-shape`, on real photos (none of this was run yet):
 

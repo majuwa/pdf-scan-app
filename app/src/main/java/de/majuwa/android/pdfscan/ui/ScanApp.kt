@@ -43,8 +43,12 @@ fun ScanApp(
         val editor = screen as? Screen.Editor
         val page = draft?.pages?.firstOrNull { it.id == editor?.page }
         if (draft != null && editor != null && page != null) {
+            val back = if (editor.fromReport) Screen.Report else Screen.Pages
+            BackHandler { viewModel.show(back) }
+            EditorScreen(viewModel, draft, page, editor, messages)
+        } else if (screen == Screen.Report) {
             BackHandler { viewModel.show(Screen.Pages) }
-            EditorScreen(viewModel, draft, page, editor.view, messages)
+            ReportScreen(viewModel, actions, messages)
         } else {
             PageListScreen(viewModel, scan, actions, messages)
         }

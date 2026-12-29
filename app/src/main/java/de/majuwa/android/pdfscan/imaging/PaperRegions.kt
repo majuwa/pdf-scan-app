@@ -8,7 +8,7 @@ import de.majuwa.android.pdfscan.imaging.PaperThresholds as Limits
  * the surroundings, so it is a region of its own that is clearly darker than the nearest paper.
  */
 internal fun TileGrid.withoutSteps(candidates: BooleanArray): BooleanArray {
-    val regions = regions(candidates)
+    val regions = groups(candidates, columns, rows)
     if (regions.size < 2) return candidates
 
     fun brightness(region: List<Int>) = region.map { tiles[it].luma }.toDoubleArray().median()
@@ -42,26 +42,6 @@ private fun TileGrid.isLit(
             .map { tiles[it].luma / tiles[nearest.source[it]].luma }
             .toDoubleArray()
     return shares.median() >= Limits.MIN_SHARE_OF_SURROUNDINGS - Limits.FALLOFF_PER_TILE * distance
-}
-
-/** The connected groups of set tiles, diagonal neighbours included. */
-private fun TileGrid.regions(set: BooleanArray): List<List<Int>> {
-    val seen = BooleanArray(set.size)
-    return set.indices.filter { set[it] }.mapNotNull { start ->
-        if (seen[start]) return@mapNotNull null
-        seen[start] = true
-        val region = mutableListOf(start)
-        var next = 0
-        while (next < region.size) {
-            forEachNeighbour(region[next++], columns, rows) {
-                if (set[it] && !seen[it]) {
-                    seen[it] = true
-                    region += it
-                }
-            }
-        }
-        region
-    }
 }
 
 /** For every tile the closest set tile and the number of tile steps to it. */

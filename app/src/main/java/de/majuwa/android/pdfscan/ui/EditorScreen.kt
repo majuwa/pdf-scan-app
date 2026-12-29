@@ -53,9 +53,10 @@ fun EditorScreen(
     viewModel: ScanViewModel,
     draft: Draft,
     page: Page,
-    view: EditorView,
+    editor: Screen.Editor,
     messages: @Composable () -> Unit,
 ) {
+    val view = editor.view
     val number = draft.pages.indexOfFirst { it.id == page.id } + 1
     val update = { change: (Page) -> Page -> viewModel.change { edit { it.update(page.id, change) } } }
 
@@ -65,7 +66,9 @@ fun EditorScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.page_number, number)) },
                 navigationIcon = {
-                    IconButton(onClick = { viewModel.show(Screen.Pages) }) {
+                    IconButton(
+                        onClick = { viewModel.show(if (editor.fromReport) Screen.Report else Screen.Pages) },
+                    ) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                     }
                 },
@@ -85,7 +88,7 @@ fun EditorScreen(
             Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ViewChoice(view) { viewModel.show(Screen.Editor(page.id, it)) }
+            ViewChoice(view) { viewModel.show(editor.copy(view = it)) }
             when (view) {
                 EditorView.OUTLINE -> {
                     OutlineView(viewModel.images, page, Modifier.weight(1f).fillMaxWidth()) { outline ->

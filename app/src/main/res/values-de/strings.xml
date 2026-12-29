@@ -67,6 +67,24 @@
     <string name="message_exported">PDF gespeichert</string>
     <string name="message_export_failed">Der Export ist fehlgeschlagen. Es wurde keine fertige PDF geschrieben. Versuche es noch einmal.</string>
     <string name="message_export_cancelled">Export abgebrochen</string>
+    <string name="review_report">Prüfbericht</string>
+    <string name="share_report">Teilen</string>
+    <string name="page_open">Seite %1$d öffnen</string>
+    <string name="report_working">Die Seiten werden geprüft</string>
+    <string name="report_note">Wörter, die gar nicht erkannt wurden, können nicht aufgeführt werden. Wo Spiegelungen sie verdecken, steht nur der Bereich der Spiegelung im Bericht.</string>
+    <string name="report_nothing">Nichts zu prüfen</string>
+    <string name="report_text_unread">Der Text dieser Seite konnte nicht gelesen werden.</string>
+    <string name="report_page_unread">Diese Seite konnte nicht geprüft werden.</string>
+    <string name="report_shortened">Ab hier ist der Bericht gekürzt.</string>
+    <string name="report_glare">Spiegelung: %1$s, %2$s</string>
+    <string name="report_uncertain">Prüfe „%1$s“ in: %2$s</string>
+    <string name="position_top">oben</string>
+    <string name="position_middle">Mitte</string>
+    <string name="position_bottom">unten</string>
+    <string name="position_left">links</string>
+    <string name="position_centre">Mitte</string>
+    <string name="position_right">rechts</string>
+
     <plurals name="message_import_failed">
         <item quantity="one">%1$d Foto konnte nicht hinzugefügt werden.</item>
         <item quantity="other">%1$d Fotos konnten nicht hinzugefügt werden.</item>
