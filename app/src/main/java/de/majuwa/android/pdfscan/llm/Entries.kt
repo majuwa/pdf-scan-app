@@ -66,7 +66,13 @@ internal fun trimEdges(
             anchors(pair.first?.let { tokens[it].text }, pair.second?.let { ocr[it].word.text })
         }
     if (anchored.isEmpty()) return Trimmed(tokens, remarks)
-    val realLines = anchored.mapNotNull { pairs[it].first }.map { tokens[it].line }.toSet()
+    // Also a badly recognised line shows that the page has a line there.
+    val realLines =
+        pairs
+            .filter { it.second != null }
+            .mapNotNull { it.first }
+            .map { tokens[it].line }
+            .toSet()
     val hiddenBefore = region.hidden.any { middle(it) < ocr.minOf { word -> word.word.box.top } }
     val hiddenAfter = region.hidden.any { middle(it) > ocr.maxOf { word -> word.word.box.bottom } }
 

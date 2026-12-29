@@ -174,6 +174,72 @@ class ReviewTest {
         assertEquals(Step.OPUS, next(cut, cut))
     }
 
+    @Test
+    fun `text that sounds like a remark is text`() {
+        val base =
+            page(
+                line("I can't believe how many birds", 0.1, confidence = 0.5f),
+                line("There is no better lens", 0.13, confidence = 0.5f),
+            )
+        val text = "Here is the transcription:\nI can't believe how many birds\nThere is no better lens"
+
+        assertEquals(text.lines().drop(1), planned(base, emptyList(), text, text).pdf())
+
+        val hidden = "There is no better lens\nI can't believe it"
+        val glare = listOf(Box(0.2, 0.5, 0.6, 0.6))
+        assertEquals(hidden.lines(), planned(PageText(), glare, hidden, hidden).pdf())
+        assertNotRead(PageText(), glare, "I'm sorry, but I can't help with that.")
+    }
+
+    @Test
+    fun `words beside a badly recognised last line stay`() {
+        val base = page(line("Der Kranich ruft", 0.1, confidence = 0.3f), line("~|", 0.13, confidence = 0.1f))
+        val text = "Der Kranich ruft\nam Abend laut"
+
+        assertEquals(text.lines(), planned(base, emptyList(), text, text).pdf())
+    }
+
+    @Test
+    fun `a word that one reading splits is not doubled`() {
+        val base = page(line("der Vogelzug beginnt", 0.1, confidence = 0.3f))
+
+        listOf("der Vogelzug beginnt" to "der Vogel zug beginnt", "der Vogel zug beginnt" to "der Vogelzug beginnt")
+            .forEach { (first, second) ->
+                val model = planned(base, emptyList(), first, second)
+
+                assertEquals(listOf("der Vogelzug beginnt"), model.pdf())
+            }
+    }
+
+    @Test
+    fun `an error without an error object is not asked for again and again`() {
+        val pages = Pages()
+        val transport = FakeTransport { Result.success(HttpResponse(200, completion("Die", "error", 0.1))) }
+
+        val outcome = run(pages, transport, listOf("a"))
+
+        assertEquals(1, transport.requests.size)
+        assertEquals(0.1, outcome.cost, 0.0)
+        assertEquals(
+            FAILED_ANSWER,
+            pages.stored
+                .getValue("a")
+                .regions[0]
+                .answers
+                .single()
+                .finishReason,
+        )
+    }
+
+    @Test
+    fun `a step of an area is requested at most twice`() {
+        val transport = FakeTransport { Result.success(HttpResponse(200, completion("", "length"))) }
+
+        run(Pages(), transport, listOf("a"))
+
+        assertEquals(2, transport.requests.size)
+    }
+
     private class Pages : ReadingPages {
         val versions = mutableMapOf("a" to 1, "b" to 1)
         val stored = mutableMapOf<String, ModelPage>()

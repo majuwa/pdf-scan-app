@@ -4,6 +4,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
 
+/** An answer that reached its limit is asked for once more; nothing else is. */
+private const val MAX_PER_STEP = 2
+
 /** A run sends at most this many requests. */
 const val MAX_CALLS = 40
 
@@ -182,7 +185,10 @@ class ReadingJob(
             var page = start
             var changed = false
             var step = next(page, index)
-            while (step != null && stopped == null) {
+            val requests = mutableMapOf<Step, Int>()
+            // Whatever goes wrong with the answers: a step is never paid for more than twice.
+            while (step != null && stopped == null && requests.getOrDefault(step, 0) < MAX_PER_STEP) {
+                requests[step] = requests.getOrDefault(step, 0) + 1
                 currentCoroutineContext().ensureActive()
                 val asked = step
                 val reading = page.regions[index]
