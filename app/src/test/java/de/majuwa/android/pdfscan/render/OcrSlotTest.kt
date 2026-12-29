@@ -82,6 +82,54 @@ class OcrSlotTest {
         }
 
     @Test
+    fun `any runtime exception at the start becomes an OcrException and frees the slot`() =
+        runBlocking {
+            val cause = NullPointerException("registrar")
+
+            val failure =
+                assertThrows(OcrException::class.java) {
+                    runBlocking { slot.run<String>({ released++ }) { throw cause } }
+                }
+
+            assertEquals(cause.message, failure.cause?.message)
+            assertEquals(1, released)
+            slot.awaitIdle()
+        }
+
+    @Test
+    fun `a task that ends and then throws releases its input once`() =
+        runBlocking {
+            assertThrows(OcrException::class.java) {
+                runBlocking {
+                    slot.run<String>({ released++ }) {
+                        it(Result.success("words"))
+                        error("after the end")
+                    }
+                }
+            }
+
+            assertEquals(1, released)
+            slot.awaitIdle()
+        }
+
+    @Test
+    fun `a brief wait goes on although an abandoned task still runs`() =
+        runBlocking {
+            val slot =
+                OcrSlot(waitTimeout = 50.milliseconds, runTimeout = 50.milliseconds, briefTimeout = 20.milliseconds)
+            assertThrows(OcrException::class.java) {
+                runBlocking { slot.run<String>({ released++ }) { end = it } }
+            }
+
+            slot.waitBriefly()
+
+            assertEquals(0, released)
+            // The brief wait did not take the slot.
+            end!!(Result.success("late"))
+            slot.awaitIdle()
+        }
+
+    @Test
     fun `a task that cannot start releases its input and the slot`() =
         runBlocking {
             assertThrows(IOException::class.java) {

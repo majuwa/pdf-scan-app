@@ -173,18 +173,22 @@ private class BitmapPixelSource(
 }
 
 /**
- * Renders [page] at full size and encodes it for the PDF. With [ocr] its text is read too;
- * without, the page has none.
+ * Renders [page] at full size and encodes it for the PDF. With [readText] its text is read by
+ * [ocr]; without, the page has none.
+ *
+ * An abandoned recognition still holds its bitmap. With [readText] the page waits for it and fails
+ * with an [OcrException] when it does not end. Without, it waits a few seconds only and then
+ * renders although the other bitmap is still there.
  */
 suspend fun PageRenderer.encode(
     photo: File,
     page: Page,
     format: PageFormat,
     ocr: OcrEngine? = null,
+    readText: Boolean = true,
 ): EncodedPage {
-    // An abandoned recognition still holds its bitmap; there is room for one only.
-    ocr?.awaitIdle()
-    return render(photo, page, format).encode(ocr)
+    if (readText) ocr?.awaitIdle() else ocr?.waitBriefly()
+    return render(photo, page, format).encode(ocr.takeIf { readText })
 }
 
 /** Encodes the page for the PDF, reads its text with [ocr] and releases its bitmap. */

@@ -39,7 +39,7 @@ Requires the Android SDK (platform 37.1). Set `sdk.dir` in `local.properties`.
 
 The unit tests also check a generated PDF with `qpdf`, `pdfinfo` and `pdftotext` (poppler), and skip these checks where the tools are not installed. CI installs them.
 
-CI also builds the release variant, requires 50 % line coverage from the unit tests (`./gradlew koverVerifyDebug`), and runs the device tests on emulators with Android 15 (API 35, the minimum) and Android 17 (API 37, the target).
+CI also builds the release variant and checks that R8 kept the constructors of the ML Kit registrars, requires 50 % line coverage from the unit tests (`./gradlew koverVerifyDebug`), and runs the device tests on emulators with Android 15 (API 35, the minimum) and Android 17 (API 37, the target).
 
 `connectedDebugAndroidTest` uninstalls the app afterwards, which deletes the current scan on that device.
 

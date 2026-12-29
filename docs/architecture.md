@@ -50,11 +50,11 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Text layer
 
-- `OcrEngine.read` takes the rendered bitmap over. An ML Kit task cannot be cancelled, so `OcrSlot` keeps the slot and the bitmap until the task's completion listener runs, also after a timeout (60 s) or a cancel. No further recognition starts before that, and the next export waits for it before it renders a page.
+- `OcrEngine.read` takes the rendered bitmap over. An ML Kit task cannot be cancelled, so `OcrSlot` keeps the slot and the bitmap until the task's completion listener runs, also after a timeout (60 s) or a cancel. No further recognition starts before that. Before rendering a page, an export with text waits for it and fails when it does not end; an export without text waits at most 5 s and then continues.
 - Recognition runs outside the render gate, so previews are not blocked by it.
 - The page is encoded as JPEG before recognition starts, because recognition ends with the bitmap recycled. Both see the same uncompressed pixels.
 - A failure is a `RecognitionException` with the page number; no file is written. The user may export again without text and chooses the location again, because the empty document of the failed export is deleted.
-- The PDF has one Type0 font per file (`Identity-H`, CIDFontType2), written only when a page has words. It embeds the glyphless font of Tesseract (`NOTICE`); every CID shows its one empty glyph, half as wide as the text size. Words are drawn with render mode 3, the baseline at the bottom of their box and `Tz` set so that they span it. Characters outside the BMP and control characters are dropped.
+- The PDF has one Type0 font per file (`Identity-H`, CIDFontType2), written only when a page has words. It embeds the glyphless font of Tesseract (`NOTICE`); every CID shows its one empty glyph, half as wide as the text size. Words are drawn with render mode 3. All words of a line share one size and baseline (the medians of their box heights and bottoms), so that readers keep them in one line; each word has its own `x` and `Tz` so that it spans its box in width. Characters outside the BMP and control characters are dropped.
 - The manifest removes `INTERNET`, `ACCESS_NETWORK_STATE` and the `datatransport` services and receiver that ML Kit brings.
 
 ## App

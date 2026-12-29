@@ -51,6 +51,27 @@ jobs:
       - name: Build minified release variant
         run: ./gradlew assembleRelease
 
+      # ML Kit creates these by reflection. R8 can strip their constructors, and only the release build notices.
+      - name: Check that the release build keeps the ML Kit registrars
+        run: |
+          python3 - <<'EOF'
+          import glob, os, re, subprocess, sys, tempfile, zipfile
+          manifest = glob.glob('app/build/intermediates/merged_manifest/release/**/AndroidManifest.xml', recursive=True)[0]
+          wanted = set(re.findall(r'"com\.google\.firebase\.components:([\w.$]+)"', open(manifest).read()))
+          dexdump = sorted(glob.glob(os.environ['ANDROID_HOME'] + '/build-tools/*/dexdump'))[-1]
+          constructed = set()
+          with zipfile.ZipFile(glob.glob('app/build/outputs/apk/release/*.apk')[0]) as apk, tempfile.TemporaryDirectory() as folder:
+              for name in apk.namelist():
+                  if re.fullmatch(r'classes\d*\.dex', name):
+                      report = subprocess.run([dexdump, apk.extract(name, folder)], capture_output=True, text=True,
+                                              errors='replace', check=True, timeout=300).stdout
+                      for owner in re.findall(r"\(in L([^;]+);\)\s+name\s+: '<init>'\s+type\s+: '\(\)V'", report):
+                          constructed.add(owner.replace('/', '.'))
+          missing = sorted(wanted - constructed)
+          print(f'registrars: {sorted(wanted)}, without constructor: {missing}')
+          sys.exit(1 if missing or not wanted else 0)
+          EOF
+
       - name: Run unit tests with coverage
         run: ./gradlew testDebugUnitTest koverXmlReportDebug koverHtmlReportDebug
 

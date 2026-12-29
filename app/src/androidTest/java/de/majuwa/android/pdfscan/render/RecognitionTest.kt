@@ -56,7 +56,7 @@ class RecognitionTest {
         val engine = MlKitOcrEngine()
         val exporter =
             PdfExporter(photo.parentFile ?: error("no folder"), { page, format, withText ->
-                renderer.encode(TestPhotos.file(page.photo), page, format, engine.takeIf { withText })
+                renderer.encode(TestPhotos.file(page.photo), page, format, engine, withText)
             })
         val output = TestPhotos.file("searchable.pdf")
         output.delete()
