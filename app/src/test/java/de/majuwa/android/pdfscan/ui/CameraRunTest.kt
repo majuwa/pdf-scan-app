@@ -45,10 +45,10 @@ class CameraRunTest {
     private fun run(timeout: Duration = 10.seconds) =
         CameraRun(
             scope,
-            session,
+            session = { session },
             owner = this,
             isShown = { shown },
-            stored = { result, open -> results += result to open },
+            stored = { _, result, open -> results += result to open },
             report = { messages += it },
             timeout = timeout,
         )

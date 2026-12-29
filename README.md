@@ -12,7 +12,8 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Correct the four corners, follow a curved page with the handle in the middle of the top and bottom edge (the page is flattened), split a double page into two pages, and turn pages in 90° steps. A strip of 0.4% at each side of the outline is left out, so that the table around the page does not show.
 - Straighten to A4, A5, US Letter or a custom size (50 to 500 mm per side), one format per scan.
 - Remove colour cast and uneven light by using the paper white; can be switched off per page.
-- Reorder and delete pages. The current scan survives an app restart.
+- Reorder and delete pages. Scans survive an app restart.
+- Keep several scans: a list to open, rename, delete and add them. "New scan" removes nothing. The name of a scan is suggested as the file name of its PDF. A running import, photo, export or AI reading stays with the scan it was started for.
 - Export all pages as one PDF to a location you choose.
 - The PDF can be searched and copied: the text is read on the device (Latin script, no key, no network) and placed invisibly over the page. If a page cannot be read, you are told and can export without text.
 - Review report: per page the areas under glare and the words that are uncertain (under glare or recognised with low confidence), with their line. It can be shared as plain text.
@@ -33,7 +34,7 @@ Status: first version. Tested on an emulator with generated pages and with real 
 - Reading with a model was tested against a fake service only: real cost, accuracy, whether the privacy settings still route to each model and whether the model names are right are unverified. Cancelling or a lost connection can still cost the request that was on its way, and that area is asked again on the next run. It stops when the app process is stopped. At most 12 areas and 60 % of a page are uploaded; the rest is listed. A refusal or an answer that the recognition hardly confirms is not used; a remark that the app does not recognise as one can still get into the text. Where the model reads lines that were not recognised, their place on the page is a guess. Where glare covers a picture, a model may answer with text that is not on the page; it is listed with the glare words, so check the report.
 - Recognised text cannot be checked or edited, and can hold errors. Only Latin script is read. Text that does not run horizontally on the page is placed poorly.
 - The bundled recognition model makes the release APK about 36 MB (all three ABIs; 32-bit x86 is not supported).
-- One scan at a time. No PDF import.
+- Scans keep their photos until you delete them, so the app's storage grows; the list shows no sizes. No search, folders or moving pages between scans. No PDF import.
 - Pages have at most 300 dpi and 12 megapixels and are never upscaled. Very large photos are reduced while decoding.
 - A large bright area without structure, such as sky, can be taken for paper. Switch the correction off for that page.
 - If the system stops the app while the PDF is being saved, a partial file can stay at the chosen location.
@@ -55,7 +56,7 @@ The unit tests also check a generated PDF with `qpdf`, `pdfinfo` and `pdftotext`
 
 CI also builds the release variant and checks that R8 kept the constructors of the ML Kit registrars, requires 50 % line coverage from the unit tests (`./gradlew koverVerifyDebug`), and runs the device tests on emulators with Android 15 (API 35, the minimum) and Android 17 (API 37, the target).
 
-`connectedDebugAndroidTest` uninstalls the app afterwards, which deletes the current scan on that device.
+`connectedDebugAndroidTest` uninstalls the app afterwards, which deletes all scans on that device.
 
 ## Privacy
 Pages are processed on the device. The camera permission is used only for the camera screen; no location is written into a photo. The app has the internet permission for one purpose: reading difficult areas, which needs your OpenRouter key, your consent and your start. Then cut-outs of those areas (never a whole page) go to OpenRouter and the model provider, with `data_collection: deny`. "Test key" sends the key only. The key is encrypted with the Android Keystore and excluded from backup. ML Kit's usage reporting is removed from the manifest, so it cannot send anything either; a test checks this. Third-party notices are in [NOTICE](NOTICE).

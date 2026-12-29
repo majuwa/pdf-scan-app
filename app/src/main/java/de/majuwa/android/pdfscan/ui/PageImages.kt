@@ -28,19 +28,23 @@ class PageImage(
     val glareLeft: Boolean = false,
 )
 
-/** The pictures the UI shows, all from the app's own renderer. Null means that it cannot be shown. */
+/** The thumbnails of all scans. Photo names are unique, so pages of two scans never share one. */
+class ThumbnailCache : LruCache<Pair<Page, PageFormat>, PageImage>(CACHE_BYTES) {
+    override fun sizeOf(
+        key: Pair<Page, PageFormat>,
+        value: PageImage,
+    ): Int = value.bitmap.width * value.bitmap.height * Int.SIZE_BYTES
+}
+
+/**
+ * The pictures of one scan that the UI shows, all from the app's own renderer. Null means that it
+ * cannot be shown.
+ */
 class PageImages(
     private val renderer: PageRenderer,
     private val photoFile: (String) -> File,
+    private val thumbnails: ThumbnailCache = ThumbnailCache(),
 ) {
-    private val thumbnails =
-        object : LruCache<Pair<Page, PageFormat>, PageImage>(CACHE_BYTES) {
-            override fun sizeOf(
-                key: Pair<Page, PageFormat>,
-                value: PageImage,
-            ): Int = value.bitmap.asByteCount()
-        }
-
     fun cachedThumbnail(
         page: Page,
         format: PageFormat,
@@ -85,6 +89,4 @@ class PageImages(
         } catch (ignored: RenderBusyException) {
             null
         }
-
-    private fun ImageBitmap.asByteCount(): Int = width * height * Int.SIZE_BYTES
 }

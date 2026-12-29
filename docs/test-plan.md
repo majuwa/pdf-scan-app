@@ -102,3 +102,14 @@ For the change `multi-shot-merge`, on a phone with real glossy pages (none of th
 | M3 | a page next to a fold | never doubled print; partial merge or one shot is fine |
 | M4 | a shot of another page by mistake | named as not matching and not used |
 | M5 | three shots; time until the preview shows | as M1; write down the time per shot |
+
+For the change `scan-library`, on a device (none of this was run yet; the new device tests were only compiled):
+
+| ID | Check | Pass |
+|---|---|---|
+| S1 | install the version before, scan pages, read some with AI, then update | the scan is open with all pages, settings and readings; nothing is read again |
+| S2 | open the camera app, update the app, then confirm the photo | the photo is a page of that scan |
+| S3 | delete a scan in a second activity while the first exports it | the export fails with a message and leaves no file, or is complete |
+| S4 | stop the app during the delete of a large scan | at the next start the scan is complete or gone |
+| S5 | turn on "Don't keep activities"; take a photo with the camera app, pick photos and export from a scan that is not the newest | each lands in or comes from that scan |
+| S6 | list of scans with TalkBack, German and dark mode | rows and buttons are announced with the name of the scan |

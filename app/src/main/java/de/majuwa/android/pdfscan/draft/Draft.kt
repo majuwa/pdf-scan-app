@@ -69,13 +69,18 @@ private fun Shot.halves(quarterTurns: Int): Pair<Shot, Shot> {
     return copy(outline = halved?.first) to copy(outline = halved?.second)
 }
 
-/** The current scan. [pendingCapture] names the photo that the camera app was asked to write. */
+/**
+ * One scan. [pendingCapture] names the photo that the camera app was asked to write. [name] is the
+ * one the user gave, and [created] the time in epoch milliseconds, 0 when it is not known.
+ */
 @Serializable
 data class Draft(
     val pages: List<Page> = emptyList(),
     val format: PageFormat = PageFormat.A4,
     val pendingCapture: String? = null,
     val version: Int = VERSION,
+    val name: String? = null,
+    val created: Long = 0,
 ) {
     /** Appends [page] as the last page. */
     fun add(page: Page): Draft = copy(pages = pages + page)
@@ -116,6 +121,6 @@ data class Draft(
 
     companion object {
         /** Version of the stored format. */
-        const val VERSION = 3
+        const val VERSION = 4
     }
 }

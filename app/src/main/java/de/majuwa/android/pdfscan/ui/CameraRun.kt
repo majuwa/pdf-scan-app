@@ -15,16 +15,17 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The state of the camera screen that outlives it, and the photos taken there. [owner] is who waits
- * for the camera, [isShown] whether the camera screen is still there, [stored] what to do with the
- * result of a photo; what was added is only opened from a screen that is still there.
+ * The state of the camera screen that outlives it, and the photos taken there. [session] is the
+ * scan that is open, [owner] is who waits for the camera, [isShown] whether the camera screen is
+ * still there, [stored] what to do with the result of a photo; what was added is only opened from a
+ * screen that is still there.
  */
 class CameraRun(
     private val scope: CoroutineScope,
-    private val session: ScanSession,
+    private val session: () -> ScanSession?,
     private val owner: Any,
     private val isShown: () -> Boolean,
-    private val stored: (CaptureResult, open: Boolean) -> Unit,
+    private val stored: (ScanSession, CaptureResult, open: Boolean) -> Unit,
     private val report: (Message) -> Unit,
     private val timeout: Duration = 30.seconds,
 ) {
@@ -56,10 +57,12 @@ class CameraRun(
         shotOf: String? = null,
         take: suspend (File) -> Unit,
     ) {
+        // Read once: the photo belongs to the scan that is open now.
+        val scan = session() ?: return
         if (!mutableBusy.compareAndSet(expect = false, update = true)) return
         scope.launch {
             try {
-                capture(shotOf, take)
+                capture(scan, shotOf, take)
             } catch (ignored: IOException) {
                 report(Message.SaveFailed)
             } finally {
@@ -69,6 +72,7 @@ class CameraRun(
     }
 
     private suspend fun capture(
+        session: ScanSession,
         shotOf: String?,
         take: suspend (File) -> Unit,
     ) {
@@ -77,7 +81,7 @@ class CameraRun(
             val taken = write(file, take)
             val result = session.captureFinished(taken, file.name, shotOf)
             val shown = isShown()
-            stored(result, shown)
+            stored(session, result, shown)
             if (!taken && shown) report(Message.CaptureFailed)
         } finally {
             // Also when cancelled, so that the next capture is not refused.

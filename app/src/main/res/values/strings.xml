@@ -19,13 +19,10 @@
     <string name="delete_title">Delete page %1$d?</string>
     <string name="delete_text">The app removes its copy of the photo, unless another page uses it. Your gallery is not changed.</string>
     <string name="delete_confirm">Delete</string>
-    <string name="new_scan_title">Start a new scan?</string>
-    <string name="new_scan_text">All pages of this scan and the app\'s copies of their photos are removed.</string>
-    <string name="new_scan_confirm">Start new</string>
     <string name="cancel">Cancel</string>
     <string name="apply">Apply</string>
 
-    <string name="unreadable_scan">The stored scan cannot be opened. It is damaged or from another version of the app. Its photos are kept until you start a new scan.</string>
+    <string name="unreadable_scan">The stored scan cannot be opened. It is damaged or from another version of the app. Its photos are kept until you delete it in the list of scans.</string>
 
     <string name="format_title">Page format</string>
     <string name="format_a4" translatable="false">A4</string>
@@ -164,4 +161,28 @@
         <item quantity="one">%1$d photo could not be added.</item>
         <item quantity="other">%1$d photos could not be added.</item>
     </plurals>
+
+    <string name="library">Scans</string>
+    <string name="scan_dated">Scan of %1$s</string>
+    <string name="scan_undated">Scan</string>
+    <plurals name="scan_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="scan_changed">Changed %1$s</string>
+    <string name="scan_unreadable">Cannot be opened</string>
+    <string name="scan_open">Open %1$s</string>
+    <string name="scan_rename">Rename %1$s</string>
+    <string name="scan_delete">Delete %1$s</string>
+    <string name="rename_title">Rename scan</string>
+    <string name="rename_field">Name</string>
+    <string name="rename_save">Save</string>
+    <string name="scan_delete_title">Delete %1$s?</string>
+    <plurals name="scan_delete_text">
+        <item quantity="one">The app removes this scan with its %1$d page, photos and readings. Your gallery and saved PDFs are not changed.</item>
+        <item quantity="other">The app removes this scan with its %1$d pages, photos and readings. Your gallery and saved PDFs are not changed.</item>
+    </plurals>
+    <string name="scan_delete_unreadable">The app removes this scan with all its photos. Your gallery and saved PDFs are not changed.</string>
+    <string name="message_scan_deleted">This scan was deleted.</string>
+    <string name="model_elsewhere">Another scan is being read.</string>
 </resources>

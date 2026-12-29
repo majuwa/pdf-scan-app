@@ -17,12 +17,14 @@ import androidx.activity.viewModels
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import de.majuwa.android.pdfscan.draft.MAX_SHOTS
+import de.majuwa.android.pdfscan.draft.ScanState
 import de.majuwa.android.pdfscan.ui.Message
 import de.majuwa.android.pdfscan.ui.PdfScanTheme
 import de.majuwa.android.pdfscan.ui.ScanActions
 import de.majuwa.android.pdfscan.ui.ScanApp
 import de.majuwa.android.pdfscan.ui.ScanViewModel
 import de.majuwa.android.pdfscan.ui.Screen
+import de.majuwa.android.pdfscan.ui.exportFileName
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -75,6 +77,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // The permission may have changed in the settings.
         viewModel.camera.checked(cameraGranted())
+        // Another activity may have changed the scans.
+        if (viewModel.screen.value == Screen.Library) viewModel.library.refresh()
     }
 
     private fun cameraGranted(): Boolean =
@@ -121,10 +125,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun addPhotos() = pick(pickPhotos::launch)
+    private fun addPhotos() {
+        viewModel.prepareImport(null)
+        pick(pickPhotos::launch)
+    }
 
     private fun addShotPhotos(page: String) {
-        viewModel.prepareShotImport(page)
+        viewModel.prepareImport(page)
         pick(pickShots::launch)
     }
 
@@ -153,8 +160,9 @@ class MainActivity : ComponentActivity() {
 
     private fun exportPdf(withText: Boolean) {
         viewModel.prepareExport(withText)
+        val name = (viewModel.scan.value as? ScanState.Ready)?.draft?.name
         try {
-            createPdf.launch(getString(R.string.export_file_name, LocalDate.now().toString()))
+            createPdf.launch(exportFileName(name) ?: getString(R.string.export_file_name, LocalDate.now().toString()))
         } catch (ignored: ActivityNotFoundException) {
             viewModel.report(Message.NoPicker)
         }

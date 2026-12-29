@@ -9,6 +9,7 @@ import de.majuwa.android.pdfscan.text.Recognition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -20,7 +21,7 @@ class ReadingStoreTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    private val folder by lazy { File(temporary.root, "scan") }
+    private val folder by lazy { File(temporary.root, "scan").apply { mkdirs() } }
 
     private fun session(): ScanSession {
         var names = 0
@@ -112,11 +113,11 @@ class ReadingStoreTest {
         val page = session.withPage()
         runBlocking {
             session.storeReading(page.id, reading(page))
-            session.newScan()
+            session.deleteAll(File(temporary.root, "trash"))
             session.storeReading(page.id, reading(page))
         }
 
-        assertEquals(listOf("draft.json"), files())
+        assertFalse(folder.exists())
     }
 
     @Test

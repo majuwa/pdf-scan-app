@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -30,6 +31,9 @@ sealed interface LoadResult {
 
     /** The stored scan is damaged or from an unknown version. It is kept as it is. */
     data object Unreadable : LoadResult
+
+    /** The folder of the scan is not there: it was deleted. */
+    data object Gone : LoadResult
 }
 
 /** Only the version, which decides whether the rest can be read. */
@@ -42,9 +46,30 @@ private data class Header(
 internal fun isPlainName(name: String): Boolean =
     name.isNotEmpty() && name != "." && name != ".." && name == File(name).name
 
+/** Whether the pages can be told apart and no name leads outside the folder. */
+private fun isUsable(draft: Draft): Boolean {
+    val names = draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture)
+    val uniqueIds = draft.pages.distinctBy { it.id }.size == draft.pages.size
+    return names.all(::isPlainName) && uniqueIds
+}
+
+/** Moves [source] over [target] in one step. */
+private fun replace(
+    source: File,
+    target: File,
+) {
+    Files.move(
+        source.toPath(),
+        target.toPath(),
+        StandardCopyOption.ATOMIC_MOVE,
+        StandardCopyOption.REPLACE_EXISTING,
+    )
+}
+
 /**
- * Keeps the draft and its photos in [folder]. Saving is possible only after [load] could read the
- * stored scan, or after [newScan], so that an unreadable scan is never overwritten.
+ * Keeps the draft of one scan and its photos in [folder]. Saving is possible only after [load] could
+ * read the stored scan, or after [create], so that an unreadable scan is never overwritten.
+ * Only [create] makes the folder: whatever is written after a delete fails and leaves nothing.
  * Not safe for concurrent use.
  */
 class DraftStore(
@@ -67,7 +92,6 @@ class DraftStore(
         name: String,
         input: InputStream,
     ) {
-        Files.createDirectories(folder.toPath())
         FileOutputStream(photoFile(name)).use {
             input.copyTo(it)
             sync(it)
@@ -77,16 +101,23 @@ class DraftStore(
     /** Reads the stored scan and, only when that worked, deletes the files that it does not use. */
     fun load(): LoadResult {
         writable = false
-        if (!draftFile.exists()) {
-            writable = true
-            return LoadResult.NoFile
+        val result = peek()
+        writable = result is LoadResult.Loaded || result == LoadResult.NoFile
+        if (result is LoadResult.Loaded) {
+            val draft = result.draft
+            val readings = draft.pages.flatMap { listOf(readingName(it.id), modelName(it.id)) }
+            deleteAllBut(draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture) + readings)
         }
-        val draft = read() ?: return LoadResult.Unreadable
-        writable = true
-        val readings = draft.pages.flatMap { listOf(readingName(it.id), modelName(it.id)) }
-        deleteAllBut(draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture) + readings)
-        return LoadResult.Loaded(draft)
+        return result
     }
+
+    /** Reads the stored scan and changes nothing. */
+    fun peek(): LoadResult =
+        when {
+            !folder.isDirectory -> LoadResult.Gone
+            !draftFile.exists() -> LoadResult.NoFile
+            else -> read()?.let(LoadResult::Loaded) ?: LoadResult.Unreadable
+        }
 
     /** Stores [draft] in one step: the file holds either the old or the new scan. */
     fun save(draft: Draft) {
@@ -94,13 +125,26 @@ class DraftStore(
         write(draft)
     }
 
-    /** Stores an empty scan first and then deletes the photos of the old one. */
-    fun newScan(): Draft {
-        val empty = Draft()
-        write(empty)
+    /** Makes the folder of a new scan and stores [draft] as its first one. Fails when a scan is there. */
+    fun create(draft: Draft) {
+        Files.createDirectories(folder.toPath())
+        if (draftFile.exists()) throw FileAlreadyExistsException(draftFile.path)
+        write(draft)
         writable = true
-        deleteAllBut(emptyList())
-        return empty
+    }
+
+    /**
+     * Removes the folder with everything in it. It is moved to [trash] in one step first, so that
+     * the scan is either complete or gone. What cannot be deleted stays in [trash].
+     */
+    fun deleteAll(trash: File) {
+        if (folder.exists()) {
+            trash.absoluteFile.parentFile?.let { Files.createDirectories(it.toPath()) }
+            Files.move(folder.toPath(), trash.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            // Also what stays is no scan any more; it is removed at the next start.
+            trash.deleteRecursively()
+        }
+        writable = false
     }
 
     /** The stored reading of the page [id], or null when there is none or it is damaged. */
@@ -146,7 +190,6 @@ class DraftStore(
         text: String,
     ) {
         if (!isPlainName(name)) return
-        Files.createDirectories(folder.toPath())
         val temporary = File.createTempFile("reading-", ".tmp", folder)
         try {
             FileOutputStream(temporary).use {
@@ -176,13 +219,6 @@ class DraftStore(
             null
         }
 
-    /** Whether the pages can be told apart and no name leads outside the folder. */
-    private fun isUsable(draft: Draft): Boolean {
-        val names = draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture)
-        val uniqueIds = draft.pages.distinctBy { it.id }.size == draft.pages.size
-        return names.all(::isPlainName) && uniqueIds
-    }
-
     /** One bad outline must not cost the whole scan: that page gets the default one. */
     private fun repaired(draft: Draft): Draft {
         val pages = draft.pages.map(::repaired)
@@ -200,25 +236,12 @@ class DraftStore(
         )
 
     private fun write(draft: Draft) {
-        Files.createDirectories(folder.toPath())
         val temporary = File(folder, TEMPORARY_FILE)
         FileOutputStream(temporary).use {
             it.write(json.encodeToString(draft).toByteArray())
             sync(it)
         }
         replace(temporary, draftFile)
-    }
-
-    private fun replace(
-        source: File,
-        target: File,
-    ) {
-        Files.move(
-            source.toPath(),
-            target.toPath(),
-            StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING,
-        )
     }
 
     private fun deleteAllBut(used: List<String>) {

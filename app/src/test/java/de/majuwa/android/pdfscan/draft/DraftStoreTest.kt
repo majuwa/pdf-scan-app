@@ -4,6 +4,7 @@ import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.bendingBy
+import de.majuwa.android.pdfscan.text.PageReading
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -19,7 +20,7 @@ class DraftStoreTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    private val folder by lazy { File(temporary.root, "draft") }
+    private val folder by lazy { File(temporary.root, "draft").apply { mkdirs() } }
     private val json by lazy { File(folder, "draft.json") }
 
     private fun loadedStore() = DraftStore(folder).also { it.load() }
@@ -43,7 +44,7 @@ class DraftStoreTest {
 
             assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
         }
-        assertTrue(json.readText().contains("\"version\":3"))
+        assertTrue(json.readText().contains("\"version\":4"))
         assertEquals(listOf("draft.json"), files())
     }
 
@@ -200,7 +201,7 @@ class DraftStoreTest {
     fun brokenJsonIsLeftUntouched() = assertKept("{\"version\":1,\"pages\":[")
 
     @Test
-    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":4,\"pages\":[],\"added\":true}")
+    fun unknownVersionIsLeftUntouched() = assertKept("{\"version\":5,\"pages\":[],\"added\":true}")
 
     @Test
     fun missingVersionIsLeftUntouched() = assertKept("{\"pages\":[]}")
@@ -240,46 +241,92 @@ class DraftStoreTest {
         assertEquals(listOf("a"), files())
     }
 
-    @Test
-    fun newScanRemovesAllPhotos() {
-        photo("a")
-        photo("b")
-        val store = loadedStore()
-        store.save(Draft(pages = listOf(Page("a")), pendingCapture = "b"))
+    private val trash by lazy { File(temporary.root, "scans/.trash-1") }
 
-        assertEquals(Draft(), store.newScan())
-        assertEquals(listOf("draft.json"), files())
+    private val missing by lazy { File(temporary.root, "missing") }
+
+    @Test
+    fun `name and creation time survive a restart`() {
+        val draft = Draft(name = "Rhinluch", created = 1_700_000_000_000)
+
+        loadedStore().save(draft)
+
+        assertEquals(LoadResult.Loaded(draft), DraftStore(folder).load())
     }
 
     @Test
-    fun newScanReplacesAnUnreadableScan() {
+    fun `a draft of the version before loads without name and time`() {
+        photo("a")
+        json.writeText("{\"version\":3,\"format\":{\"type\":\"a5\"},\"pages\":[{\"photo\":\"a\"}]}")
+
+        val loaded = DraftStore(folder).load()
+
+        val expected = Draft(pages = listOf(Page("a")), format = PageFormat.A5, name = null, created = 0)
+        assertEquals(LoadResult.Loaded(expected), loaded)
+    }
+
+    @Test
+    fun `a look at the scan deletes nothing and does not allow to save`() {
+        loadedStore().save(Draft(format = PageFormat.A5))
+        photo("unused")
+        val store = DraftStore(folder)
+
+        assertEquals(LoadResult.Loaded(Draft(format = PageFormat.A5)), store.peek())
+
+        assertEquals(listOf("draft.json", "unused"), files())
+        assertThrows(IllegalStateException::class.java) { store.save(Draft()) }
+    }
+
+    @Test
+    fun `a new scan gets its folder and first draft, an existing one is not replaced`() {
+        val store = DraftStore(missing)
+        assertEquals(LoadResult.Gone, store.load())
+
+        store.create(Draft(created = 7))
+        assertThrows(IOException::class.java) { DraftStore(missing).create(Draft()) }
+
+        assertEquals(LoadResult.Loaded(Draft(created = 7)), DraftStore(missing).load())
+    }
+
+    @Test
+    fun `deleting removes the folder, also of an unreadable scan`() {
         photo("a")
         json.writeText("broken")
-        val store = loadedStore()
 
-        store.newScan()
-        store.save(Draft(format = PageFormat.A5))
+        loadedStore().deleteAll(trash)
 
-        assertEquals(listOf("draft.json"), files())
+        assertFalse(folder.exists())
+        assertFalse(trash.exists())
     }
 
     @Test
-    fun anInterruptedNewScanLeavesAReadableDraft() {
+    fun `a delete that cannot move the folder keeps everything`() {
         photo("a")
         loadedStore().save(Draft(pages = listOf(Page("a"))))
-        val interrupted = DraftStore(folder) { throw IOException("stopped") }
-        interrupted.load()
+        val blocked = temporary.newFile("blocked")
+        val store = loadedStore()
 
-        assertThrows(IOException::class.java) { interrupted.newScan() }
+        assertThrows(IOException::class.java) { store.deleteAll(File(blocked, "trash")) }
 
         assertEquals(listOf("a", "draft.json"), files())
-        assertEquals(LoadResult.Loaded(Draft()), DraftStore(folder).load())
-        assertEquals(listOf("draft.json"), files())
+    }
+
+    @Test
+    fun `nothing that is written after a delete brings the folder back`() {
+        val store = loadedStore()
+        store.save(Draft(pages = listOf(Page("a"))))
+        store.deleteAll(trash)
+
+        assertThrows(IllegalStateException::class.java) { store.save(Draft()) }
+        assertThrows(IOException::class.java) { store.writePhoto("p", "photo".byteInputStream()) }
+        assertThrows(IOException::class.java) { store.writeReading("a", PageReading("key")) }
+
+        assertFalse(folder.exists())
     }
 
     @Test
     fun `a photo is on the disk before the scan can refer to it`() {
-        val folder = File(temporary.root, "synced")
+        val folder = File(temporary.root, "synced").apply { mkdirs() }
         val synced = mutableListOf<Long>()
         val store = DraftStore(folder, sync = { synced += it.channel.size() })
         store.load()

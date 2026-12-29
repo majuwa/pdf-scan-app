@@ -10,7 +10,7 @@ searchable PDF. Background and measured findings: `docs/scan-restoration-brief.m
 
 ## Device tests
 `./gradlew connectedDebugAndroidTest` with an emulator (API 35 or later) or a phone; CI runs it on API 35 and 37. Run it after changes in
-`render`. It uninstalls the app, and with it the current scan.
+`render`. It uninstalls the app, and with it all scans.
 
 ## Packages
 Below `de.majuwa.android.pdfscan`, see `docs/architecture.md`:

@@ -36,7 +36,9 @@ fun ScanApp(
 ) {
     val scan by viewModel.scan.collectAsStateWithLifecycle()
     val screen by viewModel.screen.collectAsStateWithLifecycle()
-    val export by viewModel.export.collectAsStateWithLifecycle()
+    val export by viewModel.exporting.progress.collectAsStateWithLifecycle()
+    val current by viewModel.library.current.collectAsStateWithLifecycle()
+    val images = current?.let { viewModel.opened(it.id) }?.images
     val snackbar = remember { SnackbarHostState() }
 
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -47,10 +49,15 @@ fun ScanApp(
         // Kept while a page opened from the report is shown; new for each visit from the page list.
         val reportScroll =
             rememberSaveable(screen == Screen.Pages, saver = LazyListState.Saver) { LazyListState() }
-        if (draft != null && editor != null && page != null) {
+        if (screen == Screen.Library) {
+            // Without a scan to go back to, back leaves the app as from the first screen.
+            val canReturn = current != null && scan != ScanState.Deleted
+            BackHandler(canReturn) { viewModel.show(Screen.Pages) }
+            LibraryScreen(viewModel, canReturn, messages)
+        } else if (draft != null && editor != null && page != null) {
             val back = if (editor.fromReport) Screen.Report else Screen.Pages
             BackHandler { viewModel.show(back) }
-            EditorScreen(viewModel, actions, draft, page, editor, messages)
+            images?.let { EditorScreen(viewModel, it, actions, draft, page, editor, messages) }
         } else if (screen is Screen.Camera) {
             val shotOf = (screen as Screen.Camera).shotOf
             BackHandler { viewModel.show(leaveCamera(shotOf)) }
@@ -59,18 +66,18 @@ fun ScanApp(
             BackHandler { viewModel.show(Screen.Pages) }
             ReportScreen(viewModel, actions, reportScroll, messages)
         } else {
-            PageListScreen(viewModel, scan, actions, messages)
+            PageListScreen(viewModel, images, scan, actions, messages)
         }
     }
-    export?.let { ExportDialog(it, viewModel::cancelExport) }
-    val unreadPage by viewModel.unreadPage.collectAsStateWithLifecycle()
+    export?.let { ExportDialog(it, viewModel.exporting::cancel) }
+    val unreadPage by viewModel.exporting.unreadPage.collectAsStateWithLifecycle()
     unreadPage?.let {
         ConfirmDialog(
             title = stringResource(R.string.unread_title),
             text = stringResource(R.string.unread_text, it),
             confirm = stringResource(R.string.unread_confirm),
             onConfirm = actions.exportPdfWithoutText,
-            onDismiss = viewModel::unreadPageShown,
+            onDismiss = viewModel.exporting::unreadPageShown,
         )
     }
     Messages(viewModel, snackbar)
@@ -104,6 +111,7 @@ private fun Message.text(resources: Resources): String =
         Message.Exported -> resources.getString(R.string.message_exported)
         Message.ExportFailed -> resources.getString(R.string.message_export_failed)
         Message.ExportCancelled -> resources.getString(R.string.message_export_cancelled)
+        Message.ScanDeleted -> resources.getString(R.string.message_scan_deleted)
         is Message.ImportFailed -> resources.getQuantityString(R.plurals.message_import_failed, count, count)
     }
 

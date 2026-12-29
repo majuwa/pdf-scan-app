@@ -13,7 +13,7 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 | `pdf` | streaming PDF writer with invisible text layer | no |
 | `llm` | reading difficult areas with a model: transport, OpenRouter client, areas, crops, decision rule, run | no |
 | `settings` | model settings; API key encrypted with the Android Keystore | only the Keystore and preferences files |
-| `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
+| `draft` | scans: pages, settings, storage, every change to one scan (`ScanSession`) and the list of scans (`ScanLibrary`) | no |
 | `camera` | CameraX session, reading of the preview frames, tilt sensor | yes |
 | `render` | decode photo, render page, encode JPEG, recognise text, export | yes |
 | `ui` | theme, page list, page editor, review report, `ViewModel` | yes |
@@ -51,7 +51,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - Outline points are fractions (0..1) of the upright photo.
 - One page is rendered at a time, to limit memory. Waiting for the turn has a time limit.
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
-- Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
+- Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up; only deleting that scan removes it.
 - The app declares `CAMERA` for its own camera, with both camera features optional. It is asked for only when the user opens the camera. While it is declared and not granted, `ACTION_IMAGE_CAPTURE` throws `SecurityException`, so the camera app can then only be opened, not asked for a photo.
 
 ## Page geometry
@@ -62,7 +62,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter than a surface of little colour, covers 50 to 95% of the photo, has nothing next to it that differs from the surface (a part that would be cut off), and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
 - A new page is stored with the default outline first. The suggestion replaces only that one, so it never changes an outline that the user set. It does not wait for the render gate and is given up after 10 s.
 - A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
-- Draft version 2 added ids and curve points, version 3 further shots. Older versions are read as they are; the page ids of version 1 are the photo names.
+- Draft version 2 added ids and curve points, version 3 further shots, version 4 the name and creation time of the scan. Older versions are read as they are; the page ids of version 1 are the photo names.
 
 ## Camera
 
@@ -73,7 +73,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Several shots
 
-- A page has up to 3 shots: `Page.photo` and `Page.shots`, each further one with an optional outline. Draft version 3; versions 1 and 2 are read as they are. The render key names the shots and `MERGE_VERSION` only when there are any, so keys and paid readings of other pages stay valid.
+- A page has up to 3 shots: `Page.photo` and `Page.shots`, each further one with an optional outline. Added in draft version 3; older versions are read as they are. The render key names the shots and `MERGE_VERSION` only when there are any, so keys and paid readings of other pages stay valid.
 - A map leads from the page into each further photo: the outline of that shot (else of the first one), a homography, and a 9 x 12 grid of small offsets. `ShotAligner` finds it with block matching (zero-mean normalised cross-correlation, RANSAC with a fixed seed) on pictures of 256 to 2048 pixels and rates the shot not matched, rough or exact.
 - `MergePlanner` decides per glare area and tile of the glare mask. Pixels of another shot need: that shot exact and clean there, verified print nearby, the same print in place on the seam, a light difference that a smooth gain explains, and a darker result (glare only adds light). `ShotBlend` mixes over about 1 mm.
 - When nothing is replaced, one shot is used for the whole page: the first, or another of the same page that holds all of it with at most half the glare. A shot that is not matched is never used.
@@ -108,19 +108,27 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - `crops` renders without colour correction and sheen reduction, cuts all areas, releases the bitmap, then blanks, scales and encodes (colour and CLAHE grey). No gate or bitmap is held during requests.
 - `ReadingJob` asks one request at a time, at most 40 per run. `OpenRouter` stores a received answer also when the caller is cancelled. Retries: 408, 429, 503, 529, three times, `Retry-After` up to 60 s. Never after a failure once the body was sent, 502 or 524. A truncated answer is asked for once more.
 - `decide` aligns the two readings with each other and with the OCR words. Answers that the recognition does not confirm, and refusals, are unusable. At the edges only chatter is dropped; lines that OCR missed are placed in the hidden glare parts. A word is settled by a stronger model only when it agrees with an earlier unmarked reading.
-- `ReadingRun` is one per process (`SharedScan`), with its own scope. It ends with the process.
+- `ReadingRun` is one per process (`SharedScan`), with its own scope. Its state names the scan that it reads (`ReadingTarget`), so another scan shows that one is being read and cannot start. It ends with the process.
 - The key is never in a saved instance state, an exception message or a `toString`. `UrlTransport` follows no redirects and uses fixed-length streaming, so the platform does not send a POST twice.
 
 ## App
 
-- Four screens: page list, camera, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
+- Five screens: page list, list of scans, camera, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
 - A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
-- A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession`, which loads the scan once, and one exporter, which clears old cache files once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
+- A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession` per scan, which loads that scan once; old cache files of exports are cleared once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
 - One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name. When the `ViewModel` that opened the camera is cleared, the capture can be replaced; its result, if it still arrives, adds its page. The activity keeps the file name in its saved state for that. A capture that was pending at the start of the process counts the same way. Known limit: while another activity waits for the camera, "Take photo" does nothing and shows no message.
 - The activity result callbacks are registered with the activity, so that results arrive after the app was stopped. `ScanSession` makes them wait for the stored scan.
-- The photo folder `files/scan` is shared with the camera app through a `FileProvider`, one file at a time.
+- The photo folders `files/scan` and `files/scans` are shared with the camera app through a `FileProvider`, one file at a time.
 - The outline view shows the photo turned by the page's quarter turns. The stored outline always refers to the upright photo.
 - Export writes to the cache, then copies to the chosen document. After a failure the document is deleted, except when it already had content and was not opened yet.
+
+## Several scans
+
+- `ScanLibrary` keeps one `ScanSession` per scan id for the life of the process. A session is never replaced and an id is never used again, so whatever holds a session stays with its scan.
+- New scans are in `files/scans/scan-<UUID>/`. The scan from before the list stays in `files/scan` with the id `scan`; nothing is moved. `files/scans/open` names the scan opened last.
+- Only `DraftStore.create` makes a folder. A delete moves the folder to `files/scans/.trash-<UUID>` in one step, then removes it, and the next start removes what is left. The session is `Deleted` afterwards: late imports, photos, readings and answers store nothing and cannot bring the folder back.
+- Listing reads drafts without cleaning up; only loading a scan removes unused files, as before.
+- Each activity has its own open scan (`LibraryRun`). The camera app, the photo picker and the file dialog save the id of the scan that they were opened for, so their results find it after a restart; without a saved id it is `scan`.
 
 ## Decoding findings
 

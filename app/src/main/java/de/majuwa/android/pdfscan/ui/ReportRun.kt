@@ -29,15 +29,17 @@ sealed interface ReportState {
 /** Keeps the report up to date with the scan while it is wanted. */
 class ReportRun(
     private val scope: CoroutineScope,
-    private val scan: Flow<ScanState>,
-    private val builder: ReportBuilder,
 ) {
     private val mutableState = MutableStateFlow<ReportState>(ReportState.Working())
     private var job: Job? = null
 
     val state: StateFlow<ReportState> = mutableState.asStateFlow()
 
-    fun start() {
+    /** Reports [scan] with [builder], which belong to the same scan. */
+    fun start(
+        scan: Flow<ScanState>,
+        builder: ReportBuilder,
+    ) {
         stop()
         mutableState.value = ReportState.Working()
         job =

@@ -125,7 +125,11 @@ fun ReportScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
-            ModelPanel(viewModel.reading, viewModel.models, Modifier.widthIn(max = REPORT_WIDTH).fillMaxWidth())
+            val current by viewModel.library.current.collectAsStateWithLifecycle()
+            current?.let { viewModel.opened(it.id) }?.let {
+                val width = Modifier.widthIn(max = REPORT_WIDTH).fillMaxWidth()
+                ModelPanel(viewModel.reading, it.readingTarget, viewModel.models, width)
+            }
             when (val shown = state) {
                 is ReportState.Working -> {
                     Working(shown) { viewModel.show(Screen.Pages) }

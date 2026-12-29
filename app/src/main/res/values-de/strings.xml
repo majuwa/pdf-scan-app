@@ -17,13 +17,10 @@
     <string name="delete_title">Seite %1$d löschen?</string>
     <string name="delete_text">Die App entfernt ihre Kopie des Fotos, außer eine andere Seite nutzt es noch. Deine Galerie bleibt unverändert.</string>
     <string name="delete_confirm">Löschen</string>
-    <string name="new_scan_title">Neuen Scan beginnen?</string>
-    <string name="new_scan_text">Alle Seiten dieses Scans und die Fotokopien der App werden entfernt.</string>
-    <string name="new_scan_confirm">Neu beginnen</string>
     <string name="cancel">Abbrechen</string>
     <string name="apply">Übernehmen</string>
 
-    <string name="unreadable_scan">Der gespeicherte Scan kann nicht geöffnet werden. Er ist beschädigt oder stammt aus einer anderen Version der App. Seine Fotos bleiben erhalten, bis du einen neuen Scan beginnst.</string>
+    <string name="unreadable_scan">Der gespeicherte Scan kann nicht geöffnet werden. Er ist beschädigt oder stammt aus einer anderen Version der App. Seine Fotos bleiben erhalten, bis du ihn in der Liste der Scans löschst.</string>
 
     <string name="format_title">Seitenformat</string>
     <string name="format_letter">US Letter</string>
@@ -160,4 +157,28 @@
         <item quantity="one">%1$d Foto konnte nicht hinzugefügt werden.</item>
         <item quantity="other">%1$d Fotos konnten nicht hinzugefügt werden.</item>
     </plurals>
+
+    <string name="library">Scans</string>
+    <string name="scan_dated">Scan vom %1$s</string>
+    <string name="scan_undated">Scan</string>
+    <plurals name="scan_pages">
+        <item quantity="one">%1$d Seite</item>
+        <item quantity="other">%1$d Seiten</item>
+    </plurals>
+    <string name="scan_changed">Geändert am %1$s</string>
+    <string name="scan_unreadable">Kann nicht geöffnet werden</string>
+    <string name="scan_open">%1$s öffnen</string>
+    <string name="scan_rename">%1$s umbenennen</string>
+    <string name="scan_delete">%1$s löschen</string>
+    <string name="rename_title">Scan umbenennen</string>
+    <string name="rename_field">Name</string>
+    <string name="rename_save">Speichern</string>
+    <string name="scan_delete_title">%1$s löschen?</string>
+    <plurals name="scan_delete_text">
+        <item quantity="one">Die App entfernt diesen Scan mit seiner %1$d Seite, den Fotos und Lesungen. Deine Galerie und gespeicherte PDFs bleiben unverändert.</item>
+        <item quantity="other">Die App entfernt diesen Scan mit seinen %1$d Seiten, den Fotos und Lesungen. Deine Galerie und gespeicherte PDFs bleiben unverändert.</item>
+    </plurals>
+    <string name="scan_delete_unreadable">Die App entfernt diesen Scan mit allen Fotos. Deine Galerie und gespeicherte PDFs bleiben unverändert.</string>
+    <string name="message_scan_deleted">Dieser Scan wurde gelöscht.</string>
+    <string name="model_elsewhere">Ein anderer Scan wird gerade gelesen.</string>
 </resources>

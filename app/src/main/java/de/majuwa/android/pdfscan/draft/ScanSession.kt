@@ -23,12 +23,15 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** What the app knows about the current scan. */
+/** What the app knows about one scan. */
 sealed interface ScanState {
     data object Loading : ScanState
 
-    /** The stored scan cannot be read. Only a new scan is possible. */
+    /** The stored scan cannot be read. It can only be deleted. */
     data object Unreadable : ScanState
+
+    /** The scan was deleted. Nothing is stored for it any more. */
+    data object Deleted : ScanState
 
     data class Ready(
         val draft: Draft,
@@ -115,9 +118,9 @@ private fun Draft.with(
     }
 
 /**
- * The current scan and every change to it. A change is visible in [state] only after it was stored,
- * and photo files are deleted only after that. All calls wait for [load]. One instance serves every
- * activity of the process, so that no two copies of the scan overwrite each other.
+ * One scan and every change to it. A change is visible in [state] only after it was stored,
+ * and photo files are deleted only after that. All calls wait for [load]. One instance per scan
+ * serves every activity of the process, so that no two copies of a scan overwrite each other.
  * Functions that store throw [IOException] when that fails; the scan then stays as it was.
  */
 class ScanSession(
@@ -163,6 +166,7 @@ class ScanSession(
                     is LoadResult.Loaded -> ScanState.Ready(result.draft)
                     LoadResult.NoFile -> ScanState.Ready(Draft())
                     LoadResult.Unreadable -> ScanState.Unreadable
+                    LoadResult.Gone -> ScanState.Deleted
                 }
             // Its owner was in an earlier process, but its result can still arrive.
             abandoned.set(mutableState.value.draftOrNull()?.pendingCapture != null)
@@ -170,7 +174,7 @@ class ScanSession(
         }
     }
 
-    /** The scan, or null when it cannot be read. */
+    /** The scan, or null when it cannot be read or was deleted. */
     suspend fun draft(): Draft? {
         withTimeoutOrNull(loadTimeout) { loaded.await() } ?: throw IOException("The scan was not loaded in time")
         return mutableState.value.draftOrNull()
@@ -232,9 +236,18 @@ class ScanSession(
         }
     }
 
-    suspend fun newScan() {
-        withTimeoutOrNull(loadTimeout) { loaded.await() } ?: throw IOException("The scan was not loaded in time")
-        withContext(lane) { mutableState.value = ScanState.Ready(store.newScan()) }
+    /**
+     * Removes the scan with all its files, also when it cannot be read; [trash] is where its folder
+     * goes first. When that fails, the scan stays as it was. Everything that arrives later for this
+     * scan does nothing.
+     */
+    suspend fun deleteAll(trash: File) {
+        draft()
+        withContext(lane) {
+            if (mutableState.value == ScanState.Deleted) return@withContext
+            store.deleteAll(trash)
+            mutableState.value = ScanState.Deleted
+        }
     }
 
     /**
@@ -330,7 +343,7 @@ class ScanSession(
         val name = newName()
         try {
             if (store.copy(source, name) && isPhoto(photoFile(name))) {
-                // A new scan from another activity may have removed the file meanwhile.
+                // A delete from another activity may have removed the file meanwhile.
                 edit { draft -> draft.takeIf { photoFile(name).exists() }?.with(name, shotOf) ?: draft }
                 // After the page is stored, so that it survives whatever happens here.
                 if (shotOf == null) suggestOutline(name) else suggestOutline(shotOf, name)

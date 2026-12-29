@@ -57,6 +57,7 @@ private const val QUARTERS = 4
 @Composable
 fun EditorScreen(
     viewModel: ScanViewModel,
+    images: PageImages,
     actions: ScanActions,
     draft: Draft,
     page: Page,
@@ -104,7 +105,7 @@ fun EditorScreen(
                     val file = page.shots.getOrNull(shot - 1)?.photo
                     // A view of its own for each shot, so that no old photo shows under a new outline.
                     key(shown.photo) {
-                        OutlineView(viewModel.images, shown, Modifier.weight(1f).fillMaxWidth()) { outline ->
+                        OutlineView(images, shown, Modifier.weight(1f).fillMaxWidth()) { outline ->
                             update { it.withOutline(file, outline) }
                         }
                     }
@@ -128,7 +129,7 @@ fun EditorScreen(
                 }
 
                 EditorView.RESULT -> {
-                    ResultView(viewModel.images, page, draft.format, Modifier.weight(1f), update)
+                    ResultView(images, page, draft.format, Modifier.weight(1f), update)
                 }
             }
         }

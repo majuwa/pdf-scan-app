@@ -34,20 +34,29 @@ private const val COST_DIGITS = 4
 @Composable
 fun ModelPanel(
     run: ReadingRun,
+    target: ReadingTarget,
     settings: SettingsState,
     modifier: Modifier = Modifier,
 ) {
-    val state by run.state.collectAsStateWithLifecycle()
+    val status by run.status.collectAsStateWithLifecycle()
     val view by settings.view.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val shown = state
+        val shown = status.of(target.scanId)
+        val elsewhere = status.busyElsewhere(target.scanId)
         if (shown.busy) {
             Progress(shown, run::cancel)
         } else {
+            if (elsewhere) {
+                Text(stringResource(R.string.model_elsewhere))
+                TextButton(onClick = run::cancel) { Text(stringResource(R.string.cancel)) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { if (view.hasKey) run.start() else showSettings = true }) {
+                Button(
+                    onClick = { if (view.hasKey) run.start(target) else showSettings = true },
+                    enabled = !elsewhere,
+                ) {
                     Text(stringResource(R.string.model_read))
                 }
                 TextButton(onClick = { showSettings = true }) { Text(stringResource(R.string.model_settings)) }
@@ -55,12 +64,12 @@ fun ModelPanel(
             resultLines(shown, LocalResources.current).forEach { Text(it) }
         }
     }
-    (state as? ReadingState.AskConsent)?.let {
+    (status.of(target.scanId) as? ReadingState.AskConsent)?.let {
         ConfirmDialog(
             title = stringResource(R.string.consent_title),
             text = stringResource(R.string.consent_text, it.areas, it.pages),
             confirm = stringResource(R.string.consent_confirm),
-            onConfirm = run::consent,
+            onConfirm = { run.consent(target.scanId) },
             // Also called after the confirmation; the state has moved on by then.
             onDismiss = run::decline,
         )
