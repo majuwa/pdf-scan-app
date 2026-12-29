@@ -94,7 +94,13 @@ class PageFinisher(
         val retype = withText && page.activeRebuild(format) != null
         if (!retype && !page.fillBackground) return null
         val finished = finish(page, format, withText)
-        val image = finished.rendered.encode()
+        val image =
+            try {
+                finished.rendered.encode()
+            } finally {
+                // Also when cancelled before the encoder took it over.
+                finished.rendered.bitmap.recycle()
+            }
         if (!withText) return image
         val text = finished.text ?: throw OcrException("The text of a finished page could not be read")
         return EncodedPage(
@@ -140,6 +146,7 @@ class PageFinisher(
                 glare = rendered.glare.runs().map { Box(it.left, it.top, it.right, it.bottom) },
                 keep = page.activeRebuild(format)?.keep.orEmpty(),
                 certain = certainWords(text, read?.currentText, model),
+                recognised = read?.currentText ?: text,
             )
         val source = BitmapPixelSource(rendered.bitmap)
         val result = RebuildPlanner(source, input, TrueTypeFont.visible) { ensureActive() }.plan()

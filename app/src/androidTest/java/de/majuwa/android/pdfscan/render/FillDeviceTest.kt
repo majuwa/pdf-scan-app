@@ -22,8 +22,10 @@ private const val WIDTH = 1240
 private const val HEIGHT = 1754
 private const val X = 620
 private const val Y = 1200
-private const val CORE = 30.0
-private const val EDGE = 130.0
+private const val CORE = 10.0
+
+// Soft enough for the fill at full size: a steeper spot differs too much from block to block.
+private const val EDGE = 150.0
 private val FORMAT = PageFormat.A4
 
 /** A drawn tinted page with a glare spot goes through recognition, the fill and the encoder. */
@@ -43,7 +45,7 @@ class FillDeviceTest {
     private fun photo(): String {
         val bitmap = createBitmap(WIDTH, HEIGHT)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.rgb(145, 170, 205))
+        canvas.drawColor(Color.rgb(175, 195, 220))
         for (y in Y - EDGE.toInt()..Y + EDGE.toInt()) {
             for (x in X - EDGE.toInt()..X + EDGE.toInt()) {
                 val t = ((EDGE - hypot((x - X).toDouble(), (y - Y).toDouble())) / (EDGE - CORE)).coerceIn(0.0, 1.0)
@@ -62,7 +64,7 @@ class FillDeviceTest {
 
     private fun lightened(weight: Double): Int {
         fun mix(value: Int) = (value + (255 - value) * weight).roundToInt()
-        return Color.rgb(mix(145), mix(170), mix(205))
+        return Color.rgb(mix(175), mix(195), mix(220))
     }
 
     /** The red value at the middle of the spot in the picture of an encoded page. */
@@ -80,6 +82,6 @@ class FillDeviceTest {
         assertNull(runBlocking { finisher.encode(page, FORMAT) })
         assertTrue(middle(runBlocking { renderer.encode(TestPhotos.file(page.photo), page, FORMAT) }) > 240)
         assertEquals(1, runBlocking { finisher.finish(filled, FORMAT) }.filled)
-        assertTrue(middle(checkNotNull(runBlocking { finisher.encode(filled, FORMAT) })) < 165)
+        assertTrue(middle(checkNotNull(runBlocking { finisher.encode(filled, FORMAT) })) < 190)
     }
 }

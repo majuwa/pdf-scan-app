@@ -37,6 +37,10 @@ The system SHALL keep the original picture of every word that is uncertain, lies
 - **WHEN** a full stop, hyphen, footnote sign or the dots of an umlaut are printed at a word and missing in its recognised text
 - **THEN** the picture of that word stays
 
+#### Scenario: Letters that touch
+- **WHEN** two letters of a word touch and a sign at the word is missing in its recognised text
+- **THEN** the picture of that word stays
+
 #### Scenario: Unrecognised line
 - **WHEN** the recognition missed a printed line
 - **THEN** the picture of that line stays
@@ -66,6 +70,14 @@ The system SHALL show the retyped page when it is switched on, SHALL let the use
 #### Scenario: Export
 - **WHEN** the user exports a scan with retyped pages
 - **THEN** the system names these pages and exports only after a confirmation
+
+#### Scenario: A later reading with a model
+- **WHEN** a later reading doubts fewer words than the one the user saw
+- **THEN** retyping is off until the user switches it on again
+
+#### Scenario: Put back words and a new shape
+- **WHEN** outline, turn, format or shots changed after words were put back
+- **THEN** the system says that they are forgotten before retyping is switched on again
 
 #### Scenario: Preview and export
 - **WHEN** a retyped page is previewed and then exported unchanged

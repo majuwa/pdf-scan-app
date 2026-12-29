@@ -114,8 +114,9 @@ class PageRenderer(
                         val (width, height) = analysisSize(size)
                         merger.plan(FirstShot(photo, first, width, height), page, format) { ensureActive() }
                     }
-                // The first shot, or the one that is used alone.
-                val base = plan?.base ?: first
+                // The first shot, or the one that is used alone. A cached plan holds its own object of the
+                // first shot, so which it is, is told by number: equal keys give equal pictures.
+                val base = plan?.takeIf { it.summary.alone != 0 }?.base ?: first
                 // Estimated first, so that its bitmap is gone before the large one is decoded.
                 val analysis = analyse(base, first, size, page, plan)
                 ensureActive()

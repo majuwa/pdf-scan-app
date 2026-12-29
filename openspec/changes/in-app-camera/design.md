@@ -81,3 +81,5 @@ Where the code differs from the decisions above:
 - **Suspend `takePicture`** is the extension that camera-core 1.7.0 ships (`androidx.camera.core.takePicture`); no own `ImageCaptureExt.kt` was needed.
 
 Checked on the release build: 16 KB alignment of all libraries (`zipalign -c -P 16`, ELF segments `0x4000`), the ML Kit registrars are kept, and the merged manifest holds what decision 2 says. The APK grew from 34.7 to 35.9 MB.
+
+After the review: a photo that fails is reported also when the camera screen was left, for example with back during the capture. `CameraSession.run` moves to the main thread itself.

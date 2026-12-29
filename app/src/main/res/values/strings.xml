@@ -88,7 +88,7 @@
     <string name="export_page">Page %1$d of %2$d</string>
 
     <string name="unread_title">Text could not be read</string>
-    <string name="unread_text">Recognition failed on page %1$d. No PDF was written. You can export without text; the PDF cannot be searched then.</string>
+    <string name="unread_text">Recognition failed on page %1$d. No PDF was written. You can export without text; the PDF cannot be searched then, and no page is retyped.</string>
     <string name="unread_confirm">Export without text</string>
 
     <string name="message_photo_unreadable">The photo could not be read.</string>
@@ -187,6 +187,7 @@
     <string name="model_elsewhere">Another scan is being read.</string>
     <string name="retype_text">Retype text</string>
     <string name="retype_outdated">The page has changed since you checked it. Switch retyping on again.</string>
+    <string name="retype_put_back_lost">The words that you put back are retyped again then: the shape of the page has changed.</string>
     <string name="retype_retyped">Retyped</string>
     <string name="retype_original">Original</string>
     <string name="retype_mark">Mark retyped words</string>
@@ -201,13 +202,15 @@
     <string name="retype_no_words">The page stays a picture: no word can be retyped with certainty.</string>
     <string name="retype_pictures">The page stays a picture: pictures cover most of it.</string>
     <string name="retype_export_title">Retyped text</string>
-    <string name="retype_export_text">Retyped text is on these pages: %1$s. A wrong word would be visible. Did you check them?</string>
+    <string name="retype_export_text">Retyping is switched on for these pages: %1$s. Where words are retyped, a wrong word would be visible. Did you check them?</string>
     <string name="retype_export_confirm">Export</string>
-    <string name="report_retyped">Text is retyped on this page: wrong words are visible there. Compare it with the original.</string>
+    <string name="report_retyped">Retyping is switched on for this page: where words are retyped, a wrong word is visible. Compare it with the original.</string>
+    <string name="report_fill_unknown">Filling is switched on, but the filled areas could not be determined. Compare the exported page with the original.</string>
     <string name="fill_background">Fill glare on plain background</string>
     <string name="fill_filled">Filled</string>
     <string name="fill_count">Filled areas: %1$d</string>
     <string name="fill_none">No area can be filled safely.</string>
     <string name="fill_no_text">Nothing is filled: the text of the page could not be read.</string>
+    <string name="fill_failed">The filled page could not be shown. This preview is not filled.</string>
     <string name="report_filled">Filled, not from the photo: %1$s, %2$s. Something may have been printed there.</string>
 </resources>

@@ -1,6 +1,7 @@
 package de.majuwa.android.pdfscan.rebuild
 
 import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.PageText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -257,5 +258,122 @@ class RebuildPlannerTest {
     @Test
     fun `signs without a letter or digit stay pictures`() {
         assertPictured(page({ line("-", 200) }))
+    }
+
+    /** "Karte" with its letters touching in two places, so that it has two marks fewer than letters. */
+    private fun touching(sign: DrawnPage.(right: Int) -> Unit): DrawnPage =
+        page({ line("Karte", 200) }).apply {
+            touch("Karte", 0, 200, number(1, 0))
+            touch("Karte", 2, 200, number(1, 0))
+            val box = text.lines[1].words[0].box
+            sign((box.right * PAGE_WIDTH).toInt())
+        }
+
+    @Test
+    fun `letters that touch do not pay for a lost footnote sign, full stop, comma, hyphen or quote`() {
+        assertEquals(first + "Karte", touching {}.plan().typed())
+        // A raised digit, a full stop, a comma, a hyphen and a quote, none of them read.
+        assertPictured(touching { lost(1, it + 2, 169, 7, 17) })
+        assertPictured(touching { lost(1, it + 3, 196, 4, 4) })
+        assertPictured(touching { lost(1, it + 3, 196, 4, 9) })
+        assertPictured(touching { lost(1, it + 3, 185, 10, 3) })
+        assertPictured(touching { lost(1, it + 3, 171, 4, 8) })
+    }
+
+    @Test
+    fun `signs that are read where they stand are retyped with their word`() {
+        val words = listOf("Karte.", "Karte,", "Nord-West", "Karte\u201C", "Karte*", "gypsy;", "Egge!")
+
+        words.forEach { assertEquals(it, first + it, page({ line(it, 200) }).plan().typed()) }
+    }
+
+    @Test
+    fun `text in a pale tinted box stays a picture with its box`() {
+        listOf(232, 235, 238).forEach { tint ->
+            val page = page()
+            page.fill(40, 150, 400, 90, grey(tint))
+            page.line(TEXT, 200)
+            val result = page.retyped()
+
+            assertEquals("$tint", first, result.typed())
+            val painted = page.painted(result)
+            for (y in 150 until 240) {
+                for (x in 40 until 440) assertEquals(page.pixels[y * PAGE_WIDTH + x], painted[y * PAGE_WIDTH + x])
+            }
+        }
+    }
+
+    @Test
+    fun `a pale word that was recognised is not painted white, also when a model dropped it`() {
+        val page = page({ line("Karte", 300, colour = grey(240)) })
+        val without = PageText(listOf(page.text.lines[0]))
+
+        assertTrue(page.stays(page.number(1, 0)))
+        assertTrue(page.stays(page.number(1, 0), page.plan(said = without) as RebuildResult.Retyped))
+    }
+
+    @Test
+    fun `a speck of one pixel does not excuse the pale print around it`() {
+        val page = page({ line("Karte", 200) })
+        page.change(1, 0) { it.copy(box = it.box.copy(right = it.box.right + 20.0 / PAGE_WIDTH)) }
+        val right =
+            (
+                page.text.lines[1]
+                    .words[0]
+                    .box.right * PAGE_WIDTH
+            ).toInt()
+        page.fill(right - 12, 188, 5, 5, grey(225))
+        page.fill(right - 10, 190, 1, 1)
+
+        assertPictured(page)
+    }
+
+    /** One line of three words that say the sizes 40, 40 and 60. */
+    private fun unequal() =
+        page(
+            { line("Vogel", 200, x = 60) },
+            { line("Karte", 200, x = 220) },
+            { line("Ziege", 200, x = 420, size = 60.0) },
+            { join(3) },
+        )
+
+    @Test
+    fun `what a model doubts or the user puts back never adds or resizes a visible word`() {
+        val page = unequal()
+        val all = page.retyped()
+        val doubted = page.plan(certain = { line, word -> line != 1 || word != 0 }) as RebuildResult.Retyped
+        val put =
+            page.plan(
+                keep =
+                    listOf(
+                        page.text.lines[1]
+                            .words[0]
+                            .box,
+                    ),
+            ) as RebuildResult.Retyped
+
+        fun faces(result: RebuildResult.Retyped) =
+            result.set.lines[1]
+                .words
+                .map { it.face }
+
+        assertEquals(first + listOf("Vogel", "Karte"), all.typed())
+        assertEquals(listOf(null, faces(all)[1], null), faces(doubted))
+        assertEquals(faces(doubted), faces(put))
+    }
+
+    @Test
+    fun `the soft edge of a stem at the side of a word does not keep it as picture`() {
+        val page = page({ line("Karte", 200) })
+        val box =
+            page.text.lines[1]
+                .words[0]
+                .box
+        val left = (box.left * PAGE_WIDTH).toInt()
+        val top = (box.top * PAGE_HEIGHT).toInt()
+        val height = (box.bottom * PAGE_HEIGHT).toInt() - top
+        page.fill(left - 1, top, 1, height, grey(231))
+
+        assertEquals(first + "Karte", page.retyped().typed())
     }
 }

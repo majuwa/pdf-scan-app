@@ -12,13 +12,29 @@ import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 private const val DRAFT_FILE = "draft.json"
 private const val TEMPORARY_FILE = "draft.json.tmp"
 
+/** As the trash of the library, which is cleared at the next start. */
+private const val STAGING_PREFIX = ".trash-new-"
+private const val KEY_BYTES = 8
+
 private fun readingName(page: String) = "reading-$page.json"
 
 private fun modelName(page: String) = "model-$page.json"
+
+/** Where the answers about another rendering of the page are put away, one file for each. */
+private fun modelPrefix(page: String) = "model-$page."
+
+private fun modelName(
+    page: String,
+    renderKey: String,
+): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(renderKey.toByteArray())
+    return modelPrefix(page) + digest.take(KEY_BYTES).joinToString("") { "%02x".format(it) } + ".json"
+}
 
 /** What [DraftStore.load] found. */
 sealed interface LoadResult {
@@ -106,7 +122,8 @@ class DraftStore(
         if (result is LoadResult.Loaded) {
             val draft = result.draft
             val readings = draft.pages.flatMap { listOf(readingName(it.id), modelName(it.id)) }
-            deleteAllBut(draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture) + readings)
+            val kept = draft.pages.map { modelPrefix(it.id) }
+            deleteAllBut(draft.pages.flatMap { it.photos } + listOfNotNull(draft.pendingCapture) + readings, kept)
         }
         return result
     }
@@ -125,11 +142,23 @@ class DraftStore(
         write(draft)
     }
 
-    /** Makes the folder of a new scan and stores [draft] as its first one. Fails when a scan is there. */
+    /**
+     * Makes the folder of a new scan and stores [draft] as its first one. Fails when a scan is there.
+     * The folder appears with its draft in one step, so that a failure or a stop leaves no scan.
+     */
     fun create(draft: Draft) {
-        Files.createDirectories(folder.toPath())
         if (draftFile.exists()) throw FileAlreadyExistsException(draftFile.path)
-        write(draft)
+        val parent = checkNotNull(folder.absoluteFile.parentFile)
+        val staging = File(parent, STAGING_PREFIX + folder.name)
+        Files.createDirectories(staging.toPath())
+        try {
+            write(draft, staging)
+            // An empty folder is no scan and is in the way.
+            folder.delete()
+            Files.move(staging.toPath(), folder.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            staging.deleteRecursively()
+        }
         writable = true
     }
 
@@ -156,18 +185,37 @@ class DraftStore(
         reading: PageReading,
     ) = writePageFile(readingName(id), json.encodeToString(reading))
 
-    /** What models read on the page [id], or null when there is nothing or it is damaged. */
-    fun readModelPage(id: String): ModelPage? = readPageFile(modelName(id))
+    /**
+     * What models read on the page [id] as it is rendered with [renderKey], or null when there is
+     * nothing or it is damaged.
+     */
+    fun readModelPage(
+        id: String,
+        renderKey: String,
+    ): ModelPage? =
+        sequenceOf(modelName(id), modelName(id, renderKey))
+            .mapNotNull { readPageFile<ModelPage>(it) }
+            .firstOrNull { it.renderKey == renderKey }
 
-    /** Stores what models read on the page [id] in one step. */
+    /**
+     * Stores what models read on the page [id] in one step. Answers about another rendering are put
+     * away first, not lost: they count again when the page is as it was.
+     */
     fun writeModelPage(
         id: String,
         page: ModelPage,
-    ) = writePageFile(modelName(id), json.encodeToString(page))
+    ) {
+        val before = readPageFile<ModelPage>(modelName(id))
+        if (before != null && before.renderKey != page.renderKey && before.counts) {
+            writePageFile(modelName(id, before.renderKey), json.encodeToString(before))
+        }
+        writePageFile(modelName(id), json.encodeToString(page))
+    }
 
     /** Removes everything that was read on the page [id]. */
     fun deleteReading(id: String) {
-        listOf(readingName(id), modelName(id)).forEach {
+        val archived = folder.list().orEmpty().filter { it.startsWith(modelPrefix(id)) }
+        (listOf(readingName(id), modelName(id)) + archived).distinct().forEach {
             val file = File(folder, it)
             if (isPlainName(file.name) && file.isFile) delete(file)
         }
@@ -236,18 +284,27 @@ class DraftStore(
                 },
         )
 
-    private fun write(draft: Draft) {
-        val temporary = File(folder, TEMPORARY_FILE)
+    private fun write(
+        draft: Draft,
+        into: File = folder,
+    ) {
+        val temporary = File(into, TEMPORARY_FILE)
         FileOutputStream(temporary).use {
             it.write(json.encodeToString(draft).toByteArray())
             sync(it)
         }
-        replace(temporary, draftFile)
+        replace(temporary, File(into, DRAFT_FILE))
     }
 
-    private fun deleteAllBut(used: List<String>) {
+    private fun deleteAllBut(
+        used: List<String>,
+        prefixes: List<String>,
+    ) {
         val keep = used.toSet() + DRAFT_FILE
-        val unused = folder.listFiles().orEmpty().filter { it.isFile && it.name !in keep }
+        val unused =
+            folder.listFiles().orEmpty().filter { file ->
+                file.isFile && file.name !in keep && prefixes.none { file.name.startsWith(it) }
+            }
         unused.forEach(delete)
     }
 }

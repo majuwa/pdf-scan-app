@@ -13,6 +13,7 @@ import de.majuwa.android.pdfscan.render.PageFinisher
 import de.majuwa.android.pdfscan.render.PageRenderer
 import de.majuwa.android.pdfscan.render.RenderBusyException
 import de.majuwa.android.pdfscan.render.drawRetyped
+import de.majuwa.android.pdfscan.render.retryWhenBusy
 import de.majuwa.android.pdfscan.render.scaledDown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,7 +88,9 @@ class PageImages(
         format: PageFormat,
     ): PageImage? =
         cachedThumbnail(page, format)
-            ?: render(page, format, THUMBNAIL_EDGE)?.also { thumbnails.put(page to format, it) }
+            // A busy renderer is waited for again: nothing else asks for a thumbnail that is on screen.
+            ?: orNull { retryWhenBusy { rendered(page, format, THUMBNAIL_EDGE) } }
+                ?.also { thumbnails.put(page to format, it) }
 
     suspend fun preview(
         page: Page,
@@ -103,27 +106,35 @@ class PageImages(
         return orNull {
             val finished = finisher.finish(page, format)
             var bitmap = finished.rendered.bitmap
-            val retype =
-                when (val result = finished.result) {
-                    null -> {
-                        null
-                    }
+            var shown = false
+            try {
+                val retype =
+                    when (val result = finished.result) {
+                        null -> {
+                            null
+                        }
 
-                    is RebuildResult.PageImage -> {
-                        RetypePreview.Fallen(result.reason)
-                    }
+                        is RebuildResult.PageImage -> {
+                            RetypePreview.Fallen(result.reason)
+                        }
 
-                    is RebuildResult.Retyped -> {
-                        withContext(Dispatchers.Default) { drawRetyped(bitmap, result.set) }
-                        RetypePreview.Typed(
-                            previewWords(result.set, page.rebuild?.keep.orEmpty()),
-                            result.retyped,
-                            result.pictured,
-                        )
+                        is RebuildResult.Retyped -> {
+                            withContext(Dispatchers.Default) { drawRetyped(bitmap, result.set) }
+                            RetypePreview.Typed(
+                                previewWords(result.set, page.rebuild?.keep.orEmpty()),
+                                result.retyped,
+                                result.pictured,
+                            )
+                        }
                     }
-                }
-            bitmap = withContext(Dispatchers.Default) { scaledDown(bitmap, PREVIEW_EDGE) }
-            FinishedImage(bitmap.asImageBitmap(), finished.filled, finished.text != null, retype)
+                bitmap = withContext(Dispatchers.Default) { scaledDown(bitmap, PREVIEW_EDGE) }
+                val image = FinishedImage(bitmap.asImageBitmap(), finished.filled, finished.text != null, retype)
+                shown = true
+                image
+            } finally {
+                // A cancelled preview does not leave up to 48 MB behind.
+                if (!shown) bitmap.recycle()
+            }
         }
     }
 
@@ -135,16 +146,21 @@ class PageImages(
         page: Page,
         format: PageFormat,
         maxEdge: Int,
-    ): PageImage? =
-        orNull {
-            val rendered = renderer.render(photoFile(page.photo), page, format, maxEdge)
-            PageImage(
-                rendered.bitmap.asImageBitmap(),
-                rendered.paper?.model,
-                rendered.merge,
-                rendered.glare.areas().isNotEmpty(),
-            )
-        }
+    ): PageImage? = orNull { rendered(page, format, maxEdge) }
+
+    private suspend fun rendered(
+        page: Page,
+        format: PageFormat,
+        maxEdge: Int,
+    ): PageImage {
+        val rendered = renderer.render(photoFile(page.photo), page, format, maxEdge)
+        return PageImage(
+            rendered.bitmap.asImageBitmap(),
+            rendered.paper?.model,
+            rendered.merge,
+            rendered.glare.areas().isNotEmpty(),
+        )
+    }
 
     private suspend fun <T> orNull(block: suspend () -> T): T? =
         try {

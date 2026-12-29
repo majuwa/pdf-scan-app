@@ -10,11 +10,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class ScanLibraryTest {
     @get:Rule
@@ -105,7 +107,7 @@ class ScanLibraryTest {
         assertEquals(first, again)
         assertEquals(listOf(first), library.ids())
         assertFalse(File(root, "scan").exists())
-        assertEquals(Draft(created = 1_001), library.draft(first))
+        assertEquals(Draft(created = 1_002), library.draft(first))
     }
 
     @Test
@@ -255,5 +257,37 @@ class ScanLibraryTest {
         val sessions = runBlocking(Dispatchers.Default) { List(8) { async { library.session("scan") } }.awaitAll() }
 
         sessions.forEach { assertSame(sessions.first(), it) }
+    }
+
+    @Test
+    fun `an empty scan that is used again has the date and format of a new one`() {
+        val library = library()
+        val first = runBlocking { library.create() }
+        val made = checkNotNull(library.draft(first)).created
+        runBlocking { checkNotNull(library.session(first)).edit { it.copy(format = PageFormat.A5) } }
+
+        val again = runBlocking { library.create() }
+
+        assertEquals(first, again)
+        assertEquals(PageFormat.A4, library.draft(again)?.format)
+        assertTrue(checkNotNull(library.draft(again)).created > made)
+    }
+
+    @Test
+    fun `a new scan that cannot be stored leaves no entry`() {
+        val folder = File(root, "scans/scan-full")
+        folder.parentFile?.mkdirs()
+        val full = DraftStore(folder, sync = { throw IOException("full") })
+
+        assertThrows(IOException::class.java) { full.create(Draft()) }
+
+        assertEquals(emptyList<String>(), library().ids())
+        assertEquals(
+            emptyList<String>(),
+            folder.parentFile
+                ?.list()
+                .orEmpty()
+                .toList(),
+        )
     }
 }

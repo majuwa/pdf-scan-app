@@ -4,7 +4,7 @@ package de.majuwa.android.pdfscan.imaging
  * Version of the alignment and merge of several shots. Raise it when a change here alters the
  * pixels of a merged page; pages with one shot do not depend on it.
  */
-const val MERGE_VERSION = 1
+const val MERGE_VERSION = 2
 
 /** The limits of the alignment and merge of several shots. All of them are untuned. */
 internal object MergeThresholds {

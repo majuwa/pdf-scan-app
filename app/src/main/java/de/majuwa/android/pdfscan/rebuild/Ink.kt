@@ -15,6 +15,17 @@ internal data class Rect(
     val height: Int get() = bottom - top
     val area: Int get() = width * height
 
+    fun holds(
+        x: Int,
+        y: Int,
+    ): Boolean = x in left until right && y in top until bottom
+
+    /** The place of a pixel of this rectangle in an array of its pixels, row by row. */
+    fun index(
+        x: Int,
+        y: Int,
+    ): Int = (y - top) * width + x - left
+
     fun overlapArea(other: Rect): Int =
         maxOf(0, minOf(right, other.right) - maxOf(left, other.left)) *
             maxOf(0, minOf(bottom, other.bottom) - maxOf(top, other.top))

@@ -3,6 +3,7 @@ package de.majuwa.android.pdfscan.ui
 import de.majuwa.android.pdfscan.draft.ScanLibrary
 import de.majuwa.android.pdfscan.draft.ScanSession
 import de.majuwa.android.pdfscan.draft.ScanState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +16,25 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlin.coroutines.CoroutineContext
+
+/** Runs at once, or, while [held], keeps what is to run until [release]. */
+private class HeldDispatcher : CoroutineDispatcher() {
+    var held = false
+    private val waiting = mutableListOf<Runnable>()
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        if (held) waiting += block else block.run()
+    }
+
+    fun release() {
+        held = false
+        waiting.toList().also { waiting.clear() }.forEach(Runnable::run)
+    }
+}
 
 /** One activity: what it shows and what it was told. */
 private class Activity(
@@ -44,12 +64,13 @@ class LibraryRunTest {
     val temporary = TemporaryFolder()
 
     private val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+    private val lane = HeldDispatcher()
 
     private val library by lazy {
         ScanLibrary(
             temporary.root,
             newSession = { ScanSession(it, isPhoto = { true }, lane = Dispatchers.Unconfined) },
-            lane = Dispatchers.Unconfined,
+            lane = lane,
         )
     }
 
@@ -141,5 +162,23 @@ class LibraryRunTest {
 
         assertNotEquals("scan-none", activity.id)
         assertNull(activity.messages.firstOrNull())
+    }
+
+    @Test
+    fun `a scan that is deleted while it is being opened is not shown`() {
+        val first = activity()
+        first.name("x")
+        val id = checkNotNull(first.id)
+        val second = activity()
+        second.run.newScan()
+        second.screen = Screen.Library
+
+        lane.held = true
+        second.run.open(id)
+        runBlocking { checkNotNull(library.session(id)).deleteAll(temporary.newFolder().resolve("trash")) }
+        lane.release()
+
+        assertEquals(Screen.Library, second.screen)
+        assertEquals(listOf<Message>(Message.ScanDeleted), second.messages)
     }
 }

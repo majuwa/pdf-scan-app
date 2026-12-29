@@ -276,6 +276,19 @@ class PdfExporterTest {
         assertFalse(old.exists())
         assertTrue(other.exists())
     }
+
+    @Test
+    fun `a page that waited too long for the renderer is rendered again`() {
+        val target = FakeTarget()
+        var busy = 2
+
+        runBlocking {
+            exporter(render = { if (busy-- > 0) throw RenderBusyException() }).export(draft, target) { _, _ -> }
+        }
+
+        assertEquals(listOf("a", "b", "c"), rendered)
+        assertTrue(target.written.size() > 0)
+    }
 }
 
 class RetypedExportTest {

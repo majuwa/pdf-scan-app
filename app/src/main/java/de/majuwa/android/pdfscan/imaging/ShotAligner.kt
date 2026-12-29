@@ -74,8 +74,38 @@ class ShotAligner(
     private val references = pyramid(input.reference)
     private val photos = pyramid(input.photo)
 
-    fun align(): ShotAlignment {
-        val start = ShotMap(input.start.extended(), input.photo.width, input.photo.height)
+    /**
+     * The best alignment from [ShotAligner]'s start or one of [others], and, when none of them
+     * matches, from each turned by quarters: the outline of a further shot can be that of more than
+     * the page, and its photo can be turned against the first one.
+     */
+    fun alignFrom(others: List<PageMap>): ShotAlignment {
+        val starts = listOf(input.start) + others
+        var best = align(input.start)
+        for (start in others) {
+            if (best.level == MatchLevel.EXACT) return best
+            best = better(best, align(start))
+        }
+        for (turns in 1..<Quad.SIDES) {
+            for (start in starts) {
+                if (best.level != MatchLevel.NOT_MATCHED) return best
+                best = better(best, align(start.turned(turns)))
+            }
+        }
+        return best
+    }
+
+    private fun better(
+        first: ShotAlignment,
+        second: ShotAlignment,
+    ): ShotAlignment {
+        fun verified(of: ShotAlignment) = of.blocks.count { it.verified }
+        val order = compareBy<ShotAlignment> { it.level }.thenBy { verified(it) }
+        return if (order.compare(second, first) > 0) second else first
+    }
+
+    fun align(from: PageMap = input.start): ShotAlignment {
+        val start = ShotMap(from.extended(), input.photo.width, input.photo.height)
         val found =
             corrected(start, COARSE, COARSE_LIMIT, Limits.COARSE_INLIERS, Limits.COARSE_SHARE)
                 ?.let { corrected(it, MIDDLE, MIDDLE_LIMIT, Limits.MIDDLE_INLIERS, Limits.MIDDLE_SHARE) }

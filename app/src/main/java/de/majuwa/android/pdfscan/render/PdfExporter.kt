@@ -124,9 +124,11 @@ class PdfExporter(
                 var known: PageText? = null
                 val encoded =
                     try {
-                        finish(page, draft.format, withText) ?: run {
-                            known = if (withText) storedText(page, draft.format) else null
-                            renderPage(page, draft.format, withText && known == null)
+                        retryWhenBusy {
+                            finish(page, draft.format, withText) ?: run {
+                                known = if (withText) storedText(page, draft.format) else null
+                                renderPage(page, draft.format, withText && known == null)
+                            }
                         }
                     } catch (e: OcrException) {
                         throw RecognitionException(index + 1, e)

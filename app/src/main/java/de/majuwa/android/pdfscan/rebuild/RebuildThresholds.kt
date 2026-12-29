@@ -1,7 +1,7 @@
 package de.majuwa.android.pdfscan.rebuild
 
 /** Raised when the same page gives another plan. */
-const val REBUILD_VERSION = 1
+const val REBUILD_VERSION = 2
 
 /**
  * The limits of retyping. All are untuned. They lean towards keeping the picture: a word or a tile
@@ -22,12 +22,30 @@ object RebuildThresholds {
     const val PAPER_SIDE_LUMA = 230
     const val PAPER_SIDE_CHROMA = 15
 
+    /**
+     * The median of all pixels of a cleaned box that are no ink must be paper as light and grey as a
+     * blank tile, so that no word of a tinted box is painted white. A side alone does not tell that:
+     * it can be the soft edge of a stem.
+     */
+    const val PAPER_LUMA = 239
+    const val PAPER_CHROMA = 13
+
     /** A pixel below this away from any ink is faint print; so many of the box may be. */
     const val FAINT_LUMA = 232
     const val MAX_FAINT_SHARE = 0.003
 
     /** A mark this small, as a part of the ink height of its word, is a dot, comma, accent or dash. */
     const val SMALL_MARK = 0.38
+
+    /**
+     * A mark whose bottom is this far above the line, as a part of the text size, with nothing under
+     * it, is raised: a hyphen, quote or footnote sign. One whose top is at most [LOW_EM] above the
+     * line with nothing over it is low: a full stop or comma. A letter with a part [DESCENDER_EM]
+     * below the line hangs below it.
+     */
+    const val RAISED_EM = 0.15
+    const val LOW_EM = 0.3
+    const val DESCENDER_EM = 0.1
 
     /** A row with an unbroken run of ink this long, as a part of the ink height, is a rule or a strike. */
     const val MAX_RUN = 2.0

@@ -87,3 +87,7 @@ Where the code differs from the decisions above:
 
 Not verified: nothing of this ran on a device or emulator. The device tests were only compiled, so the `FileProvider` path, the atomic move on Android and the screens are untested there.
 
+## After the review
+- The answer of the photo picker leaves the target of the choice in place, so that a second answer goes to the same scan. Photos picked for a deleted scan are reported as not added.
+- A new scan is built in a `.trash-new-` folder and moved into place, so that a failed write leaves no entry.
+- A scan that is deleted while it is opened is not shown. An empty scan that is used again gets the date and format of a new one.

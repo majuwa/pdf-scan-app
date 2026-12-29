@@ -40,3 +40,5 @@ Nothing printed is ever covered or invented. A spot that stays is a blemish; a c
 - A perfectly smooth, nearly white printed glow (a sun, a soft cloud) in an even sky, away from text, cannot be told from glare.
 - A line that the recognition missed further than 2 line heights from all text is protected only by the structure checks.
 - The limits are strict and untuned: many visible spots stay, above all on grainy photos, at sharply bounded glare and where a wide halo surrounds the spot. On corrected white paper there is little to fill.
+
+After the review: `PageReport.fillUnknown` says that the areas of a filled page could not be determined, and the result view says when the filled page cannot be shown.

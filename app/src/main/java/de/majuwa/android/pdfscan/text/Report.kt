@@ -69,6 +69,8 @@ data class PageReport(
     val retyped: Boolean = false,
     /** Areas that are covered with the colour of their surroundings, so not from the photo. */
     val filled: List<Position> = emptyList(),
+    /** Whether filling is on and it is not known where the export fills. */
+    val fillUnknown: Boolean = false,
 ) {
     companion object {
         /** [model] is the text after models read the page; it replaces the recognised one. */
@@ -151,14 +153,19 @@ interface ReportWords {
     /** Says that the area was filled and does not come from the photo. */
     fun filled(position: Position): String
 
-    /** Says that the page holds retyped text that has to be compared with the original. */
+    /** Says that filling is on and that the filled areas are not known. */
+    val fillUnknown: String
+
+    /** Says that the page may hold retyped text that has to be compared with the original. */
     val retyped: String
 }
 
 /** The sentences of one page, in the order in which they are shown. */
 fun PageReport.sentences(words: ReportWords): List<String> {
     val typed = listOfNotNull(words.retyped.takeIf { retyped })
-    if (checked == Checked.NOTHING) return listOf(words.pageUnread) + typed
+    if (checked == Checked.NOTHING) {
+        return listOf(words.pageUnread) + typed + listOfNotNull(words.fillUnknown.takeIf { fillUnknown })
+    }
     val notes =
         listOfNotNull(
             words.textUnread.takeIf { checked == Checked.GLARE_ONLY },
@@ -168,7 +175,9 @@ fun PageReport.sentences(words: ReportWords): List<String> {
         notRead.map(words::notRead) +
             illegible.map(words::illegible) +
             listOfNotNull(unplaced.takeIf { it.isNotEmpty() }?.let(words::unplaced))
-    val found = notes + areas.map(words::area) + filled.map(words::filled) + lines.map(words::line) + model
+    val unknown = listOfNotNull(words.fillUnknown.takeIf { fillUnknown })
+    val found =
+        notes + areas.map(words::area) + filled.map(words::filled) + unknown + lines.map(words::line) + model
     return typed + found.ifEmpty { listOf(words.nothingFound) }
 }
 

@@ -74,7 +74,8 @@ internal class Kept(
 
 /**
  * Which tiles of the page are not blank paper. [retyped] are the rectangles of the words that are
- * set as text; [glared] the tiles under glare, which are never blank.
+ * set as text; [glared] the tiles under glare, which are never blank. The tiles of [shown], words
+ * that the picture has to show, stay too, however pale they are; they do not make pictures.
  */
 internal fun keptTiles(
     source: PixelSource,
@@ -82,11 +83,13 @@ internal fun keptTiles(
     retyped: List<Rect>,
     glared: Set<Int>,
     check: () -> Unit,
+    shown: List<Rect> = emptyList(),
 ): Kept {
     val tiles = measure(source, grid, retyped, check)
     val marked = BooleanArray(grid.size) { it in glared || !tiles[it].blank }
     val kept = BooleanArray(grid.size)
-    marked.indices.filter { marked[it] }.forEach { index ->
+    val needed = marked.indices.filter { marked[it] } + shown.flatMap(grid::tiles)
+    needed.forEach { index ->
         forEachAround(index, grid.columns, grid.rows, 1) { kept[it] = true }
     }
     keepEnclosed(kept, grid)

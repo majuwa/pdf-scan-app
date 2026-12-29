@@ -436,7 +436,7 @@ class ScanSessionTest {
 
         assertEquals(ScanState.Unreadable, session.state.value)
         assertNull(runBlocking { session.prepareCapture() })
-        assertEquals(0, add(session, 1))
+        assertEquals(1, add(session, 1))
         assertEquals("{broken", File(folder, "draft.json").readText())
         assertEquals(listOf("old.jpg"), photos())
 
@@ -718,7 +718,7 @@ class ScanSessionTest {
             session.deleteScan()
             assertEquals(CaptureResult.Nothing, session.captureFinished(true, file.name))
             assertNull(session.prepareCapture(Any()))
-            assertEquals(0, session.import(listOf(source(PHOTO))))
+            assertEquals(1, session.import(listOf(source(PHOTO))))
             session.edit { it.copy(name = "late") }
             session.suggestOutline("p1")
             session.delete("p1")
@@ -795,5 +795,13 @@ class ScanSessionTest {
         fun runAll() {
             while (queue.isNotEmpty()) queue.removeFirst().run()
         }
+    }
+
+    @Test
+    fun `photos picked for a deleted scan count as not added`() {
+        val session = loadedSession()
+        runBlocking { session.deleteScan() }
+
+        assertEquals(2, runBlocking { session.import(List(2) { source(PHOTO) }) })
     }
 }

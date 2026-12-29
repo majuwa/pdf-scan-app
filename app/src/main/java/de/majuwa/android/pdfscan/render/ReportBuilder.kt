@@ -32,9 +32,11 @@ class ReportBuilder(
             val reading = reading(page, draft.format)
             val model = corrected(page, draft.format)
             val report = PageReport.of(page.id, index + 1, reading, model)
+            val filled = if (page.fillBackground) filled(reading, model) else emptyList()
             report.copy(
                 retyped = page.activeRebuild(draft.format) != null,
-                filled = if (page.fillBackground) filled(reading, model) else emptyList(),
+                filled = filled.orEmpty(),
+                fillUnknown = filled == null,
             )
         }
 
@@ -65,14 +67,17 @@ class ReportBuilder(
         return made
     }
 
-    /** Where the finished page is filled: the same areas and rule that [PageFinisher] applies. */
+    /**
+     * Where the finished page is filled: the same areas and rule that [PageFinisher] applies. Null
+     * when that is not known, though the export may still find out and fill.
+     */
     private fun filled(
         reading: PageReading?,
         model: Corrected?,
-    ): List<Position> {
+    ): List<Position>? {
         val found = reading?.currentFill
         val recognised = reading?.currentText
-        if (found == null || recognised == null) return emptyList()
+        if (found == null || recognised == null) return null
         return awayFromText(found.areas, listOfNotNull(recognised, model?.text), found.aspect).map(Position::of)
     }
 

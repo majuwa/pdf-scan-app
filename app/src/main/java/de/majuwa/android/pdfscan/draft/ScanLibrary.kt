@@ -86,8 +86,15 @@ class ScanLibrary(
 
     /**
      * The id of an empty scan: an unused one that has nothing but its empty draft, else a new one.
+     * A used-again one gets the date and page format of a new one.
      */
-    suspend fun create(): String = withContext(lane) { emptyScan() }
+    suspend fun create(): String {
+        val id = withContext(lane) { emptyScan() }
+        val session = checkNotNull(session(id))
+        session.load()
+        session.edit { if (it.pages.isEmpty()) it.copy(created = now(), format = Draft().format) else it }
+        return id
+    }
 
     /** The scan to show first: the one opened last, else the newest, else a new one. */
     suspend fun startId(): String =

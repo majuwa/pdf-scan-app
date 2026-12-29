@@ -31,6 +31,7 @@ import de.majuwa.android.pdfscan.imaging.FrameState
 import de.majuwa.android.pdfscan.imaging.HintFilter
 import de.majuwa.android.pdfscan.imaging.isTilted
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.Executors
@@ -72,6 +74,14 @@ class CameraSession(
      * Throws [CameraUnavailableException] when there is no camera that can be bound.
      */
     suspend fun run(
+        owner: LifecycleOwner,
+        display: Display?,
+    ) {
+        // Whatever dispatcher calls: binding, observers and their removal need the main thread.
+        withContext(Dispatchers.Main.immediate) { runOnMain(owner, display) }
+    }
+
+    private suspend fun runOnMain(
         owner: LifecycleOwner,
         display: Display?,
     ) {

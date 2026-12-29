@@ -7,6 +7,7 @@ import org.junit.Test
 
 private object Words : ReportWords {
     override val retyped = "retyped"
+    override val fillUnknown = "fill unknown"
     override val title = "Report"
     override val note = "Missing words are not listed."
     override val nothingFound = "Nothing"

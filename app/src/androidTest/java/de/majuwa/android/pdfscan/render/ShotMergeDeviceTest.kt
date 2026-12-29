@@ -187,4 +187,20 @@ class ShotMergeDeviceTest {
         assertEquals(export.merge, preview.merge)
         assertEquals(export.glare.areas(), preview.glare.areas())
     }
+
+    @Test
+    fun aMergedPageRendersTheSameOnceItsPlanIsKept() {
+        val first = file("merge-first.jpg", firstSpot)
+        file("merge-second.jpg", otherSpot, shift = 25f)
+        // Converging edges, so that the width in the middle asks for another sample size of the photo
+        // than the longer edge does: with this photo and size 1 instead of 2.
+        val converging =
+            Quad(Point(0.067, 0.04), Point(0.933, 0.04), Point(0.861, 0.96), Point(0.139, 0.96))
+        val page = page("merge-second.jpg").copy(outline = converging)
+
+        val planned = render(first, page, 1024)
+        val kept = render(first, page, 1024)
+
+        assertArrayEquals(planned.bitmap.pixels(), kept.bitmap.pixels())
+    }
 }

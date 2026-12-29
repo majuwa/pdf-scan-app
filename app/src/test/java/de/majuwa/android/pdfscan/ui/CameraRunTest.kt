@@ -146,7 +146,7 @@ class CameraRunTest {
     }
 
     @Test
-    fun `after the screen was left a photo is kept but not opened, and a failure is not said`() {
+    fun `after the screen was left a photo is kept but not opened, and a failure is said all the same`() {
         val run = run()
         shown = false
 
@@ -157,7 +157,7 @@ class CameraRunTest {
 
         assertEquals(1, pages().size)
         assertEquals(listOf(false, false), results.map { it.second })
-        assertEquals(emptyList<Message>(), messages)
+        assertEquals(listOf<Message>(Message.CaptureFailed), messages)
     }
 
     @Test

@@ -84,7 +84,7 @@
     <string name="export_page">Seite %1$d von %2$d</string>
 
     <string name="unread_title">Text nicht erkannt</string>
-    <string name="unread_text">Die Texterkennung ist fehlgeschlagen auf Seite %1$d. Es wurde keine PDF geschrieben. Du kannst ohne Text exportieren; dann ist die PDF nicht durchsuchbar.</string>
+    <string name="unread_text">Die Texterkennung ist fehlgeschlagen auf Seite %1$d. Es wurde keine PDF geschrieben. Du kannst ohne Text exportieren; dann ist die PDF nicht durchsuchbar, und keine Seite wird neu gesetzt.</string>
     <string name="unread_confirm">Ohne Text exportieren</string>
 
     <string name="message_photo_unreadable">Das Foto konnte nicht gelesen werden.</string>
@@ -183,6 +183,7 @@
     <string name="model_elsewhere">Ein anderer Scan wird gerade gelesen.</string>
     <string name="retype_text">Text neu setzen</string>
     <string name="retype_outdated">Die Seite hat sich geändert, seit du sie geprüft hast. Schalte das Neusetzen erneut ein.</string>
+    <string name="retype_put_back_lost">Die Wörter, die du zurückgesetzt hattest, werden dann wieder neu gesetzt: Die Form der Seite hat sich geändert.</string>
     <string name="retype_retyped">Neu gesetzt</string>
     <string name="retype_original">Original</string>
     <string name="retype_mark">Neu gesetzte Wörter markieren</string>
@@ -197,13 +198,15 @@
     <string name="retype_no_words">Die Seite bleibt ein Bild: Kein Wort kann sicher neu gesetzt werden.</string>
     <string name="retype_pictures">Die Seite bleibt ein Bild: Bilder bedecken den größten Teil.</string>
     <string name="retype_export_title">Neu gesetzter Text</string>
-    <string name="retype_export_text">Neu gesetzter Text steht auf diesen Seiten: %1$s. Ein falsches Wort wäre sichtbar. Hast du sie geprüft?</string>
+    <string name="retype_export_text">Neusetzen ist für diese Seiten eingeschaltet: %1$s. Wo Wörter neu gesetzt werden, wäre ein falsches Wort sichtbar. Hast du sie geprüft?</string>
     <string name="retype_export_confirm">Exportieren</string>
-    <string name="report_retyped">Auf dieser Seite ist Text neu gesetzt: Falsche Wörter sind dort sichtbar. Vergleiche sie mit dem Original.</string>
+    <string name="report_retyped">Für diese Seite ist Neusetzen eingeschaltet: Wo Wörter neu gesetzt werden, ist ein falsches Wort sichtbar. Vergleiche sie mit dem Original.</string>
+    <string name="report_fill_unknown">Füllen ist eingeschaltet, aber die gefüllten Flächen konnten nicht bestimmt werden. Vergleiche die exportierte Seite mit dem Original.</string>
     <string name="fill_background">Glanz auf glattem Grund füllen</string>
     <string name="fill_filled">Gefüllt</string>
     <string name="fill_count">Gefüllte Stellen: %1$d</string>
     <string name="fill_none">Keine Stelle kann sicher gefüllt werden.</string>
     <string name="fill_no_text">Nichts wird gefüllt: Der Text der Seite konnte nicht gelesen werden.</string>
+    <string name="fill_failed">Die gefüllte Seite konnte nicht angezeigt werden. Diese Vorschau ist nicht gefüllt.</string>
     <string name="report_filled">Gefüllt, nicht aus dem Foto: %1$s, %2$s. Dort kann etwas gedruckt gewesen sein.</string>
 </resources>

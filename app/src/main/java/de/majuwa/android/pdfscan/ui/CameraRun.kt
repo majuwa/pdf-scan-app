@@ -82,7 +82,8 @@ class CameraRun(
             val result = session.captureFinished(taken, file.name, shotOf)
             val shown = isShown()
             stored(session, result, shown)
-            if (!taken && shown) report(Message.CaptureFailed)
+            // Also when the camera screen is gone: the photo would vanish without a word.
+            if (!taken) report(Message.CaptureFailed)
         } finally {
             // Also when cancelled, so that the next capture is not refused.
             session.releaseCapture(file.name)

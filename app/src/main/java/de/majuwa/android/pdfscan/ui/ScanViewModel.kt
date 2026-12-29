@@ -23,18 +23,14 @@ private const val CAPTURE_KEY = "capture"
 /** The saved page that the photo of the camera app is a shot of. */
 private const val CAPTURE_SHOT_KEY = "captureShot"
 
-/** The saved page that the picked photos are shots of. */
-private const val PICK_SHOT_KEY = "pickShot"
-
 /** Whether the export that waits for its location is to be searchable. */
 private const val TEXT_KEY = "text"
 
 /** The saved id of the open scan. */
 private const val SCAN_KEY = "scan"
 
-/** The saved scans that the camera app, the photo picker and the file dialog were opened for. */
+/** The saved scans that the camera app and the file dialog were opened for. */
 private const val CAPTURE_SCAN_KEY = "captureScan"
-private const val PICK_SCAN_KEY = "pickScan"
 private const val EXPORT_SCAN_KEY = "exportScan"
 
 /** The two views of the page editor. */
@@ -98,7 +94,7 @@ class ScanViewModel(
 
     private val reportRun = ReportRun(viewModelScope)
     private val captureShot = shotTarget(CAPTURE_SHOT_KEY)
-    private val pickShot = shotTarget(PICK_SHOT_KEY)
+    private val picking = PickTarget(saved)
 
     val library =
         LibraryRun(
@@ -257,12 +253,11 @@ class ScanViewModel(
      * [shotOf].
      */
     fun prepareImport(shotOf: String?) {
-        pickShot.keep(shotOf)
-        saved[PICK_SCAN_KEY] = library.current.value?.id
+        picking.prepare(shotOf, library.current.value?.id)
     }
 
     fun importShots(uris: List<Uri>) {
-        val page = pickShot.take() ?: return
+        val page = picking.shotPage ?: return
         import(uris, page)
     }
 
@@ -274,7 +269,7 @@ class ScanViewModel(
     ) {
         if (uris.isEmpty()) return
         // Saved, because the result can arrive before the scan is open again.
-        val scanId = saved.remove<String>(PICK_SCAN_KEY) ?: FIRST_SCAN_ID
+        val scanId = picking.scanId
         val session = shared.library.session(scanId) ?: return
         val resolver = getApplication<Application>().contentResolver
         viewModelScope.launch {

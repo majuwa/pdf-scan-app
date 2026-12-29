@@ -148,6 +148,7 @@ class LibraryRun(
                 }
             }
         library.opened(id)
-        return true
+        // Another activity can have deleted it while this waited; then it is not shown.
+        return session.state.value != ScanState.Deleted
     }
 }

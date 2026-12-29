@@ -148,4 +148,17 @@ class ReportBuilderTest {
 
         assertEquals(List(3) { Checked.ALL }, pages.map { it.checked })
     }
+
+    @Test
+    fun `filled areas that cannot be determined are said to be unknown`() {
+        // A stored reading from before the areas were looked for, and the page cannot be read again.
+        val builder = builder(mapOf("a" to complete("a")), reading = { throw RenderBusyException() })
+        val unread = builder(mapOf("a" to complete("a").copy(recognition = null)), reading = { complete(it.id) })
+
+        val old = runBlocking { builder.build(filling) { _, _ -> } }.single()
+        val without = runBlocking { unread.build(filling) { _, _ -> } }.single()
+        val off = runBlocking { builder.build(Draft(listOf(Page("a")))) { _, _ -> } }.single()
+
+        assertEquals(listOf(true, true, false), listOf(old, without, off).map { it.fillUnknown })
+    }
 }

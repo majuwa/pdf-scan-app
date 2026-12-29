@@ -95,4 +95,46 @@ class ShotAlignerTest {
     fun `a page bent beyond the search is never exact`() {
         assertNotExact(FurtherShot(page, bend = 0.05))
     }
+
+    @Test
+    fun `a shot whose outline is that of more than the page is matched from the first outline`() {
+        // The found sheet is the whole spread; the page is its left half.
+        val spread = Quad(Point(0.1, 0.08), Point(1.7, 0.09), Point(1.69, 0.91), Point(0.11, 0.92))
+        val shot = FurtherShot(page, moved(dx = 0.02))
+        val input = input(shot, Homography(spread))
+
+        assertEquals(MatchLevel.NOT_MATCHED, ShotAligner(input).align().level)
+        val found = ShotAligner(input).alignFrom(listOf(Homography(FIRST_QUAD)))
+
+        assertEquals(MatchLevel.EXACT, found.level)
+        assertTrue(error(found.map, shot) <= 1.0)
+    }
+
+    @Test
+    fun `a shot that is turned by a quarter is matched`() {
+        val corners = FIRST_QUAD.corners
+        val shot = FurtherShot(page, Quad(corners[1], corners[2], corners[3], corners[0]))
+        val input = input(shot, Homography(FIRST_QUAD))
+
+        assertEquals(MatchLevel.NOT_MATCHED, ShotAligner(input).align().level)
+        val found = ShotAligner(input).alignFrom(emptyList())
+
+        assertEquals(MatchLevel.EXACT, found.level)
+        assertTrue(error(found.map, shot) <= 1.0)
+    }
+
+    @Test
+    fun `another page does not match from any start`() {
+        val input = input(FurtherShot(PrintedPage(seed = 99)), Homography(FIRST_QUAD))
+
+        assertEquals(MatchLevel.NOT_MATCHED, ShotAligner(input).alignFrom(emptyList()).level)
+    }
+
+    private fun input(
+        shot: FurtherShot,
+        start: PageMap,
+    ): AlignmentInput {
+        val glare = glareOf(analysisPixels { u, v -> page.at(u, v) })
+        return AlignmentInput(page.reference(), shot.photo, start, glare) { glareOf(through(shot.photo, it)) }
+    }
 }

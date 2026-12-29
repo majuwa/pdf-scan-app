@@ -48,11 +48,13 @@ import androidx.compose.ui.unit.dp
 import de.majuwa.android.pdfscan.R
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.draft.activeRebuild
+import de.majuwa.android.pdfscan.draft.losesPutBack
 import de.majuwa.android.pdfscan.draft.retype
 import de.majuwa.android.pdfscan.draft.toggleKept
 import de.majuwa.android.pdfscan.imaging.CorrectionModel
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.rebuild.Fallback
+import kotlinx.coroutines.awaitCancellation
 
 private const val MAX_ZOOM = 6f
 
@@ -78,7 +80,16 @@ internal fun ResultView(
     val state by loaded(page to format) { images.preview(page, format) }
     // Loaded only with a switch on, so that nothing of an earlier switch is shown.
     val finishing = on || page.fillBackground
-    val finishedState = if (finishing) loaded(page to format) { images.finished(page, format) }.value else Loaded.Busy
+    // One after the other, so that two full pages are never in memory for the preview.
+    val ready = state != Loaded.Busy
+    val finishedState =
+        if (finishing) {
+            loaded(Triple(page, format, ready)) {
+                if (ready) images.finished(page, format) else awaitCancellation()
+            }.value
+        } else {
+            Loaded.Busy
+        }
     val shown = (state as? Loaded.Done)?.value
     val finished = (finishedState as? Loaded.Done)?.value
     val typed = finished?.retype as? RetypePreview.Typed
@@ -104,12 +115,23 @@ internal fun ResultView(
             shown?.let { ResultNotes(it, page.hasRoomForShot) }
             PageSwitches(page, format, on, update)
             finished?.let { FinishNotes(it, page, on, original) { value -> original = value } }
+            fillFailureNote(page.fillBackground, on, finishedState)?.let { Note(stringResource(it)) }
             if (on) {
                 RetypeControls(finishedState, marked, { marked = it }) { word -> update { it.toggleKept(word.box) } }
             }
         }
     }
 }
+
+/**
+ * What to say when the filled page cannot be shown: the picture then is the unfilled one. With
+ * retyping on, its own note says that the page could not be finished.
+ */
+internal fun fillFailureNote(
+    fill: Boolean,
+    retyping: Boolean,
+    state: Loaded<FinishedImage>,
+): Int? = R.string.fill_failed.takeIf { fill && !retyping && state == Loaded.Failed }
 
 /** The choice to see the page as it was, and what filling did. */
 @Composable
@@ -138,6 +160,7 @@ private fun PageSwitches(
     SwitchRow(R.string.fill_background, page.fillBackground) { value -> update { it.copy(fillBackground = value) } }
     SwitchRow(R.string.retype_text, retyping) { value -> update { it.retype(value, format) } }
     if (!retyping && page.rebuild != null) Note(stringResource(R.string.retype_outdated))
+    if (!retyping && page.losesPutBack(format)) Note(stringResource(R.string.retype_put_back_lost))
 }
 
 /** Switches between the finished page and the page as it was. */

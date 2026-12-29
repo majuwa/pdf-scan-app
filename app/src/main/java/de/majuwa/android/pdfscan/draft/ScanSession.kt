@@ -325,7 +325,8 @@ class ScanSession(
         sources: List<() -> InputStream?>,
         shotOf: String? = null,
     ): Int {
-        if (draft() == null) return 0
+        // The scan is gone: the user is told that nothing was added.
+        if (draft() == null) return sources.size
         return withContext(Dispatchers.IO) {
             var failed = 0
             for (source in sources) {

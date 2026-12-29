@@ -116,11 +116,16 @@ private fun clean(
             rows.map { window.at(box.left, it) },
             rows.map { window.at(box.right - 1, it) },
         )
-    return sides.all { side ->
-        side.none(::isInk) &&
-            median(side.map { luma(it).toDouble() }) >= Limits.PAPER_SIDE_LUMA &&
-            median(side.map { chroma(it).toDouble() }) <= Limits.PAPER_SIDE_CHROMA
-    }
+    val paper = rows.flatMap { y -> columns.map { x -> window.at(x, y) } }.filterNot(::isInk)
+    val tinted =
+        median(paper.map { luma(it).toDouble() }) < Limits.PAPER_LUMA ||
+            median(paper.map { chroma(it).toDouble() }) > Limits.PAPER_CHROMA
+    return !tinted &&
+        sides.all { side ->
+            side.none(::isInk) &&
+                median(side.map { luma(it).toDouble() }) >= Limits.PAPER_SIDE_LUMA &&
+                median(side.map { chroma(it).toDouble() }) <= Limits.PAPER_SIDE_CHROMA
+        }
 }
 
 /** [box] with up to two more rows and columns of paper on each side, for the soft edge of the print. */
@@ -154,10 +159,15 @@ private fun describe(
 ): WordInk? {
     val ink = BooleanArray(box.area) { isInk(window.at(box.left + it % box.width, box.top + it / box.width)) }
     val pixels = ink.indices.filter { ink[it] }.map { window.at(box.left + it % box.width, box.top + it / box.width) }
-    if (pixels.isEmpty() || faintPrint(window, painted)) return null
+    // Specks of one pixel are no marks, so their surroundings are not excused from faint print.
+    val groups = marks(ink, box.width).filter { it.size > 1 }
+    val solid = BooleanArray(box.area)
+    groups.forEach { group -> group.forEach { solid[it] = true } }
+    if (pixels.isEmpty() || faintPrint(window, painted) { x, y -> box.holds(x, y) && solid[box.index(x, y)] }) {
+        return null
+    }
     val marks =
-        marks(ink, box.width)
-            .filter { it.size > 1 }
+        groups
             .map { mark ->
                 Rect(
                     box.left + mark.minOf { it % box.width },
@@ -179,12 +189,13 @@ private fun describe(
 private fun faintPrint(
     window: Window,
     box: Rect,
+    print: (Int, Int) -> Boolean,
 ): Boolean {
     val reach = maxOf(MAX_PAD, box.height / 10)
     val near = BooleanArray(box.area)
     for (y in box.top until box.bottom) {
         for (x in box.left until box.right) {
-            if (!isInk(window.at(x, y))) continue
+            if (!print(x, y)) continue
             for (row in maxOf(box.top, y - reach)..minOf(box.bottom - 1, y + reach)) {
                 val start = (row - box.top) * box.width - box.left
                 near.fill(true, start + maxOf(box.left, x - reach), start + minOf(box.right - 1, x + reach) + 1)

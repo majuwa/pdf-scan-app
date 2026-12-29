@@ -193,6 +193,30 @@ class MergePlanTest {
         assertNull(merged.plan.blend)
     }
 
+    @Test
+    fun `two further shots that do not fit each other under the glare are not put side by side`() {
+        // A bulge in one of them, hidden under the glare of the first shot.
+        val buckle = { u: Double, v: Double ->
+            16.0 / PAGE_WIDTH * exp(-((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)) / 0.004)
+        }
+
+        val merged =
+            merge(
+                listOf(Spot(0.5, 0.5, radius = 0.17)),
+                Lit(FurtherShot(page, spots = listOf(Spot(0.68, 0.5, radius = 0.17)), warp = buckle)),
+                Lit(FurtherShot(page, spots = listOf(Spot(0.32, 0.5, radius = 0.17)))),
+            )
+
+        assertTrue(
+            "shots ${merged.plan.blend?.shots}",
+            (
+                merged.plan.blend
+                    ?.shots
+                    ?.size ?: 0
+            ) <= 1,
+        )
+    }
+
     // The checks one by one, on shots whose glare and blocks are given.
 
     private val spot = Spot(0.3, 0.3)

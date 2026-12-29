@@ -93,7 +93,7 @@ Nothing is removed from the page unless it was retyped with certainty or is blan
     - The text is drawn on an Android `Canvas` with the same font file: `Font.Builder(ByteBuffer)`, `Typeface.CustomFallbackBuilder`, `textSize`, `textScaleX`, `fontFeatureSettings = "'kern' 0, 'liga' 0"`. Drawn at full size, then scaled to 2048 pixels.
     Thumbnails always show the page image.
 
-16. **AI reading.** It can only take words out of the set, because a retyped word needs a confident recognition and no doubt of a model. So a page never gains visible words after the user looked at it.
+16. **AI reading.** It can only take words out of the set, because a retyped word needs a confident recognition and no doubt of a model. Which words can be set, their sizes and baselines come from the recognition alone, so that a doubt never moves or adds another word. A later reading that doubts fewer words than the one before withdraws the approval.
 
 17. **Thresholds** are in `RebuildThresholds`, all untuned. Changing one raises `REBUILD_VERSION`.
 
@@ -113,10 +113,20 @@ The plan of decisions 8 to 11 could lose print without a trace in several cases,
 - **Signs alone (decision 8).** A word without a letter or digit stays a picture.
 - **Order (decision 10).** A line whose words do not go from left to right is not retyped.
 - **Models (decision 8).** Besides `Corrected.listed`, a word of a page that a model read is retyped only when its text and box are those of the recognition.
-- **Put back words** stay put back when retyping is switched on again after a change, which can only keep more pictures. Splitting a page drops the approval of both halves.
+- **Put back words** are boxes in fractions of the page. They are kept when retyping is switched on again only while outline, turn, format and shots are the same; else they are forgotten, and the page says so. Splitting a page drops the approval of both halves. The key of the approval also names `GLARE_VERSION`.
 - **Font objects.** Glyph numbers are the codes of the text (`/CIDToGIDMap /Identity`); the five objects are written at the end.
 - **Preview (decision 15).** The mark tint is drawn over the word boxes on screen. The word list is a dialog with one button per word, and putting back works from it and by tapping.
 - **Code.** `PageFinisher` returns the rendered page with the plan; `PdfExporter` gets it as `retype`, asked only in an export with text. The preview shows "the text could not be read" also when the page cannot be rendered.
 
 Not verified: nothing ran on a device or emulator (`RetypeDeviceTest` was only compiled), and no real page was tried. The bitmap being recycled after a failure or cancel (task 3.5) has no test. Remaining ways to lose print: a mark that touches a letter of a retyped word and keeps the number of marks within what the text explains; a lost full stop in a word whose own i dot is merged with its stem; print lighter than about 93 % brightness; bright colourless parts at the edge of a picture.
 
+After the review (`REBUILD_VERSION` 2):
+
+- **Tinted boxes.** The pixels of a cleaned box that are no ink must have a median luma of at least 239 of 255 and chroma of at most 13, as a blank tile has. (The first fix asked this of each side and refused most words with a stem at a side on the device: a side can be the soft edge of the stem.)
+- **Recognised words that are not set** keep their tiles, however pale they are, also when a model changed or dropped them.
+- **Marks have a place.** Letters that touch make fewer marks, which left room for a lost sign. A mark that stands alone high above the baseline, or alone low, is now accepted only as often as the text has a character there.
+- **Faint print** beside the ink is excused only near marks of more than one pixel.
+- **Memory.** The preview loads the finished page after the page image, and an abandoned bitmap is recycled.
+- **Report.** When the filled areas of a page cannot be determined, the report says so instead of listing none.
+
+A lost sign can still hide in a word when it touches a letter, or when it stands on the line and is as tall as a letter while two other letters touch.

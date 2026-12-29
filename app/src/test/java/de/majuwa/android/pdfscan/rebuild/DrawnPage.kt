@@ -153,6 +153,62 @@ internal class DrawnPage {
         numbers.removeAt(index)
     }
 
+    /** Makes the last [count] lines one, as when the recognition joins them. */
+    fun join(count: Int) {
+        val joined = TextLine(lines.takeLast(count).flatMap { it.words }, lines[lines.size - count].block)
+        val all = numbers.takeLast(count).flatten()
+        repeat(count) {
+            lines.removeAt(lines.lastIndex)
+            numbers.removeAt(numbers.lastIndex)
+        }
+        lines += joined
+        numbers += listOf(all)
+    }
+
+    /** The pen position before the character [index] of a word drawn from [x] at [size]. */
+    fun pen(
+        word: String,
+        index: Int,
+        x: Int = 60,
+        size: Double = 40.0,
+    ): Double = x + word.take(index).sumOf { font.advance(font.glyph(it)) } * size / font.unitsPerEm
+
+    /** Draws a bridge between the characters [first] and the next one, so that the two touch. */
+    fun touch(
+        word: String,
+        first: Int,
+        baseline: Int,
+        by: Int,
+    ) {
+        val scale = 40.0 / font.unitsPerEm
+        val left = pen(word, first) + font.bounds(font.glyph(word[first])).xMax * scale
+        val right = pen(word, first + 1) + font.bounds(font.glyph(word[first + 1])).xMin * scale
+        fill(left.toInt() - 1, baseline - 8, right.toInt() - left.toInt() + 3, 1, BLACK, by)
+    }
+
+    /** Draws a sign that the recognition did not read, and lets the box of the word hold it. */
+    fun lost(
+        line: Int,
+        left: Int,
+        top: Int,
+        width: Int,
+        height: Int,
+    ) {
+        fill(left, top, width, height, BLACK, number(line, 0))
+        change(line, 0) {
+            val box = it.box
+            it.copy(
+                box =
+                    Box(
+                        box.left,
+                        minOf(box.top, top.toDouble() / PAGE_HEIGHT),
+                        maxOf(box.right, (left + width).toDouble() / PAGE_WIDTH),
+                        maxOf(box.bottom, (top + height).toDouble() / PAGE_HEIGHT),
+                    ),
+            )
+        }
+    }
+
     fun change(
         line: Int,
         word: Int,
@@ -165,8 +221,9 @@ internal class DrawnPage {
         glare: List<Box> = emptyList(),
         keep: List<Box> = emptyList(),
         certain: (Int, Int) -> Boolean = { _, _ -> true },
+        said: PageText = text,
     ): RebuildResult {
-        val input = RebuildInput(text, HEIGHT_MM, DPI, glare, keep, certain)
+        val input = RebuildInput(said, HEIGHT_MM, DPI, glare, keep, certain, recognised = text)
         return RebuildPlanner(IntArrayPixelSource(pixels, PAGE_WIDTH, PAGE_HEIGHT), input, font).plan()
     }
 

@@ -130,14 +130,45 @@ class MergePlanner(
     ): Boolean {
         val clean = donors.map { donor -> area.filter { clean(donor, it) } }
         val order = donors.indices.sortedByDescending { clean[it].size }
-        val taken = mutableSetOf<Int>()
-        var replaced = false
+        val claimed = mutableSetOf<Int>()
+        val taken = mutableListOf<Pair<Int, List<Int>>>()
         for (index in order) {
-            val tiles = clean[index].filterNot { it in taken }
-            taken += tiles
-            if (tiles.isNotEmpty() && take(index, tiles, area, excluded)) replaced = true
+            val tiles = clean[index].filterNot { it in claimed }
+            claimed += tiles
+            // The shot with more clean tiles came first; one that does not fit it is left out.
+            if (tiles.isNotEmpty() && fitsOthers(index, tiles, taken) && take(index, tiles, area, excluded)) {
+                taken += index to tiles
+            }
         }
-        return replaced
+        return taken.isNotEmpty()
+    }
+
+    /**
+     * Whether the shot [index] shows the same print as every shot that was already given tiles, where
+     * [tiles] touch theirs. Under the glare they are not compared with the first shot.
+     */
+    private fun fitsOthers(
+        index: Int,
+        tiles: List<Int>,
+        taken: List<Pair<Int, List<Int>>>,
+    ): Boolean =
+        taken.all { (other, others) ->
+            val own = tiles.toSet()
+            val theirs = others.toSet()
+            val mine = tiles.filter { tile -> touches(theirs, tile) }
+            val seam = mine + others.filter { tile -> touches(own, tile) }
+            val one = donors[index].view
+            val two = donors[other].view
+            seam.isEmpty() || (one != null && two != null && fits(picture(one.pixels), picture(two.pixels), seam))
+        }
+
+    private fun touches(
+        set: Set<Int>,
+        index: Int,
+    ): Boolean {
+        var found = false
+        forEachAround(index, columns, rows, 1) { if (it in set) found = true }
+        return found
     }
 
     /** Gives [tiles] to the shot [index] when all checks pass. */
@@ -184,14 +215,19 @@ class MergePlanner(
     private fun seamFits(
         view: ShotView,
         tiles: List<Int>,
+    ): Boolean = fits(print, picture(view.pixels), tiles.filterNot { mask.tiles[it] })
+
+    private fun fits(
+        one: LumaPicture,
+        other: LumaPicture,
+        tiles: List<Int>,
     ): Boolean {
-        val other = picture(view.pixels)
         val window = Blocks(Limits.SEAM_WINDOW, Limits.SEAM_WINDOW, Limits.SEAM_SEARCH)
         val found =
-            tiles.filterNot { mask.tiles[it] }.mapNotNull { tile ->
-                val x = windowStart(tile % columns, mask::xEdge, print.width)
-                val y = windowStart(tile / columns, mask::yEdge, print.height)
-                match(print, other, window, x, y, margin = 0)
+            tiles.mapNotNull { tile ->
+                val x = windowStart(tile % columns, mask::xEdge, one.width)
+                val y = windowStart(tile / columns, mask::yEdge, one.height)
+                match(one, other, window, x, y, margin = 0)
             }
         val failed =
             found.count {

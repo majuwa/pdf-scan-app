@@ -158,7 +158,13 @@ internal class ShotMerger {
                 AlignmentInput(reference, whole, start.map, glare) {
                     GlareDetector.detect(through(it), width, height)
                 }
-            val found = ShotAligner(input, check).align()
+            // The outline of the first shot too: the found one may be of more than this page.
+            val others =
+                listOfNotNull(
+                    first.source.area.map
+                        .takeIf { shot.outline != null },
+                )
+            val found = ShotAligner(input, check).alignFrom(others)
             if (found.level == MatchLevel.NOT_MATCHED) {
                 Aligned(Donor(found.level, null), null)
             } else {
