@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import de.majuwa.android.pdfscan.MainActivity
+import de.majuwa.android.pdfscan.draft.ScanState
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -49,10 +50,17 @@ class SecondActivityTest {
         val first = start()
         try {
             val before = openScan(first).id
-            instrumentation.runOnMainSync {
-                model(first).library.rename(before, "kept")
-                model(first).library.newScan()
+            instrumentation.runOnMainSync { model(first).library.rename(before, "kept") }
+            // A new scan asked for before the name is stored would use this still empty one again.
+            runBlocking {
+                withTimeout(TIMEOUT_MILLIS) {
+                    model(first).library.scan.first {
+                        (it as? ScanState.Ready)?.draft?.name ==
+                            "kept"
+                    }
+                }
             }
+            instrumentation.runOnMainSync { model(first).library.newScan() }
             val made = awaitCurrent(first) { it.id != before }
             val second = start()
             try {
