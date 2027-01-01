@@ -33,6 +33,9 @@ private const val WIDTH = 600
 private const val HEIGHT = 800
 private const val TIMEOUT_MS = 10_000L
 
+/** The first rendering in a fresh process runs interpreted: over a minute on an emulator without KVM. */
+private const val FIRST_RENDER_MS = 240_000L
+
 @RunWith(AndroidJUnit4::class)
 class OutlineViewTest {
     @get:Rule
@@ -52,7 +55,7 @@ class OutlineViewTest {
                 OutlineView(images, page, Modifier.fillMaxSize()) { page = page.copy(outline = it) }
             }
         }
-        compose.waitUntil(TIMEOUT_MS) {
+        compose.waitUntil(FIRST_RENDER_MS) {
             compose.onAllNodes(hasContentDescription(description)).fetchSemanticsNodes().isNotEmpty()
         }
 

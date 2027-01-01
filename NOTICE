@@ -3,3 +3,9 @@ PdfScan includes the following third-party work.
 Glyphless font (app/src/main/resources/de/majuwa/android/pdfscan/pdf/glyphless.ttf)
   An unchanged copy of tessdata/pdf.ttf of Tesseract OCR, https://github.com/tesseract-ocr/tesseract
   Licensed under the Apache License, Version 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+Noto Sans Regular (app/src/main/resources/de/majuwa/android/pdfscan/pdf/NotoSans-Regular.ttf)
+  An unchanged copy of the unhinted font of https://github.com/notofonts/notofonts.github.io, for retyped text.
+  Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).
+  Licensed under the SIL Open Font License, Version 1.1; its text is NotoSans-OFL.txt in the same folder.
+  PDF files with retyped text hold a subset of the font.

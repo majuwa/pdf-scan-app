@@ -170,6 +170,10 @@ jobs:
                   failed += int(suite.get('failures', 0)) + int(suite.get('errors', 0))
                   for case in suite.iter('testcase'):
                       print(f"{case.get('time')}s {case.get('classname')}.{case.get('name')}")
+                      # The uploaded report is a download away; the reason belongs in the log.
+                      for problem in case.findall('failure') + case.findall('error'):
+                          reason = (problem.get('message') or '') + '\n' + (problem.text or '')
+                          print('FAILED\n' + '\n'.join(reason.strip().splitlines()[:30]))
           print(f'### Device tests: {tests} run, {skipped} skipped, {failed} failed')
           sys.exit(0 if tests > skipped else 1)
           EOF

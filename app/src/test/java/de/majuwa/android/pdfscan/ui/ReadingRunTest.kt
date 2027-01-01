@@ -67,17 +67,23 @@ class ReadingRunTest {
             }
         }
 
-    private val run = ReadingRun(scope, ReadingJob(pages, client), settings) { listOf("a") }
+    private val run = ReadingRun(scope, settings)
+
+    private val target = ReadingTarget("one", ReadingJob(pages, client)) { listOf("a") }
+
+    private val other = ReadingTarget("two", ReadingJob(pages, client)) { listOf("b") }
+
+    private val state get() = run.status.value.state
 
     @After
     fun stop() = scope.cancel()
 
     @Test
     fun `without a key nothing happens`() {
-        run.start()
-        run.consent()
+        run.start(target)
+        run.consent("one")
 
-        assertEquals(ReadingState.Idle, run.state.value)
+        assertEquals(ReadingState.Idle, state)
         assertTrue(transport.requests.isEmpty())
     }
 
@@ -85,12 +91,12 @@ class ReadingRunTest {
     fun `nothing is sent before the consent, and nothing after a refusal`() {
         settings.saveKey("sk")
 
-        run.start()
-        assertEquals(ReadingState.AskConsent(areas = 1, pages = 1), run.state.value)
+        run.start(target)
+        assertEquals(ReadingState.AskConsent(areas = 1, pages = 1), state)
         run.decline()
-        run.consent()
+        run.consent("one")
 
-        assertEquals(ReadingState.Idle, run.state.value)
+        assertEquals(ReadingState.Idle, state)
         assertTrue(transport.requests.isEmpty())
         assertFalse(settings.consented)
     }
@@ -98,25 +104,25 @@ class ReadingRunTest {
     @Test
     fun `after the consent it reads, and asks no more`() {
         settings.saveKey("sk")
-        run.start()
+        run.start(target)
 
-        run.consent()
+        run.consent("one")
 
-        assertEquals(1, (run.state.value as ReadingState.Finished).outcome.areasRead)
+        assertEquals(1, (state as ReadingState.Finished).outcome.areasRead)
         assertTrue(settings.consented)
         models.clear()
-        run.start()
-        assertEquals(1, (run.state.value as ReadingState.Finished).outcome.areasRead)
+        run.start(target)
+        assertEquals(1, (state as ReadingState.Finished).outcome.areasRead)
         assertEquals(4, transport.requests.size)
     }
 
     @Test
     fun `a removed key sends nothing although the question is open`() {
         settings.saveKey("sk")
-        run.start()
+        run.start(target)
         settings.removeKey()
 
-        run.consent()
+        run.consent("one")
 
         assertTrue(transport.requests.isEmpty())
     }
@@ -126,14 +132,14 @@ class ReadingRunTest {
         settings.saveKey("sk")
         settings.consented = true
         transport.reply = { null }
-        run.start()
-        assertTrue(run.state.value.busy)
+        run.start(target)
+        assertTrue(state.busy)
 
-        run.start()
+        run.start(target)
         assertEquals(1, transport.requests.size)
         run.cancel()
 
-        assertEquals(ReadingState.Cancelled, run.state.value)
+        assertEquals(ReadingState.Cancelled, state)
         assertEquals(1, transport.cancelled)
     }
 
@@ -142,9 +148,9 @@ class ReadingRunTest {
         settings.saveKey("sk")
         broken = true
 
-        run.start()
+        run.start(target)
 
-        assertEquals(ReadingState.Failed, run.state.value)
+        assertEquals(ReadingState.Failed, state)
     }
 
     @Test
@@ -165,5 +171,69 @@ class ReadingRunTest {
         state.removeKey()
         assertEquals(1, removed)
         assertFalse(state.view.value.hasKey)
+    }
+
+    @Test
+    fun `a running reading belongs to its scan and no other can start`() {
+        settings.saveKey("sk")
+        settings.consented = true
+        transport.reply = { null }
+        run.start(target)
+
+        run.start(other)
+
+        assertEquals(ReadingState.Idle, run.status.value.of("two"))
+        assertTrue(run.status.value.busyElsewhere("two"))
+        assertFalse(run.status.value.busyElsewhere("one"))
+        assertTrue(
+            run.status.value
+                .of("one")
+                .busy,
+        )
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `the answers go to the scan that was asked, whatever is shown`() {
+        settings.saveKey("sk")
+        run.start(target)
+
+        run.consent("one")
+
+        assertEquals("one", run.status.value.scanId)
+        assertEquals(setOf("a"), models.keys)
+    }
+
+    @Test
+    fun `the question of one scan cannot be answered in another`() {
+        settings.saveKey("sk")
+        run.start(target)
+
+        run.consent("two")
+
+        assertEquals(ReadingState.Idle, run.status.value.of("two"))
+        assertTrue(run.status.value.of("one") is ReadingState.AskConsent)
+        assertTrue(transport.requests.isEmpty())
+
+        run.start(other)
+        run.consent("one")
+
+        assertTrue(transport.requests.isEmpty())
+        assertEquals("two", run.status.value.scanId)
+    }
+
+    @Test
+    fun `only the reading of the deleted scan is cancelled`() {
+        settings.saveKey("sk")
+        settings.consented = true
+        transport.reply = { null }
+        run.start(target)
+
+        run.cancel("two")
+        assertTrue(state.busy)
+        run.cancel("one")
+
+        assertEquals(ReadingState.Cancelled, state)
+        assertEquals(1, transport.requests.size)
     }
 }

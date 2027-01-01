@@ -8,23 +8,26 @@ One Gradle module, `:app`. Packages below `de.majuwa.android.pdfscan`:
 
 | Package | Task | Android imports |
 |---|---|---|
-| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction | no |
+| `imaging` | outline with curved edges, edge detection, page formats, mapping, resampling, paper white, glare mask and sheen reduction, rules of the camera hints, alignment and merge of several shots | no |
 | `text` | recognised words and their places on the page, stored readings, report model and text | no |
-| `pdf` | streaming PDF writer with invisible text layer | no |
+| `pdf` | streaming PDF writer with invisible text layer and visible retyped text, the font of that text and its subsets | no |
+| `rebuild` | which words of a page may be retyped, and what stays of its picture | no |
+| `fill` | which glare spots on plain background may be covered, and with what | no |
 | `llm` | reading difficult areas with a model: transport, OpenRouter client, areas, crops, decision rule, run | no |
 | `settings` | model settings; API key encrypted with the Android Keystore | only the Keystore and preferences files |
-| `draft` | current scan: pages, settings, storage, and every change to it (`ScanSession`) | no |
+| `draft` | scans: pages, settings, storage, every change to one scan (`ScanSession`) and the list of scans (`ScanLibrary`) | no |
+| `camera` | CameraX session, reading of the preview frames, tilt sensor | yes |
 | `render` | decode photo, render page, encode JPEG, recognise text, export | yes |
 | `ui` | theme, page list, page editor, review report, `ViewModel` | yes |
 
-`MainActivity` owns the calls to other apps: camera, photo picker, file dialog and share sheet.
+`MainActivity` owns the calls to other apps (camera app, photo picker, file dialog, share sheet, app settings) and the request for the camera permission.
 
-`imaging`, `pdf`, `draft` and `text` do not depend on other packages, except that `draft` uses the value types from `imaging`, `text` and `llm`, `pdf` those from `text`, `llm` those from `text` and `imaging`, and the report in `text` the result type of `llm`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
+`imaging`, `pdf`, `draft` and `text` do not depend on other packages (`draft` also uses the version of `rebuild`, which uses `imaging`, `pdf`, `text` and `llm`), except that `draft` uses the value types from `imaging`, `text` and `llm`, `fill` uses `imaging` and `text`, `pdf` those from `text`, `llm` those from `text` and `imaging`, and the report in `text` the result type of `llm`. `PdfExporter`, `ReportBuilder` and `OcrSlot` in `render` have no Android imports either. They are tested with plain JVM tests. A separate module is worth it only when a second app or a command line tool needs this code.
 
 ## Pipeline
 
 ```text
-camera app / photo picker
+camera of the app / camera app / photo picker
   -> photo file in private storage (never changed)  + settings (outline, turn, correction)
      (the outline of a new page is suggested from the photo reduced to 800 pixels)
   -> inner outline: 0.4% trimmed per side (stored corners unchanged)
@@ -32,8 +35,11 @@ camera app / photo picker
      (orientation is applied to coordinates, not pixels)
   -> PageMap: output page -> photo          (homography; Coons patch with curved edges)
   -> resample in bands to the page format   (at most 300 dpi and 12 MP, no upscaling)
+  -> with further shots: align each with the first one and put its pixels over verified glare areas
   -> glare mask from a small uncorrected rendering; if switched on, sheen lowered inside it
   -> paper white: curved / plane / uniform / none
+  -> if filling is on: plain glare spots away from text covered with the surrounding colour
+  -> if retyping is on: blank paper and retyped words painted white
   -> JPEG
   -> text recognition on the same pixels (ML Kit, export only)
   -> PDF writer: image + invisible words -> file chosen by the user
@@ -49,8 +55,8 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - Outline points are fractions (0..1) of the upright photo.
 - One page is rendered at a time, to limit memory. Waiting for the turn has a time limit.
 - No `ImageDecoder` for photos: it allocates a second full bitmap when it scales, crops or rotates.
-- Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up until the user confirms a new scan.
-- The app does not declare the `CAMERA` permission. Otherwise the camera intent fails until it is granted.
+- Photo files are cleaned up only after the draft was loaded successfully. An unreadable draft is never overwritten or cleaned up; only deleting that scan removes it.
+- The app declares `CAMERA` for its own camera, with both camera features optional. It is asked for only when the user opens the camera. While it is declared and not granted, `ACTION_IMAGE_CAPTURE` throws `SecurityException`, so the camera app can then only be opened, not asked for a photo.
 
 ## Page geometry
 
@@ -60,16 +66,48 @@ Preview and export use the same renderer at different sizes. The paper white alw
 - `EdgeDetector` separates the page from the colour of the photo's border (Otsu), takes the outermost points of the largest region as corners and follows the border between them. It returns nothing unless the page is clearly brighter than a surface of little colour, covers 50 to 95% of the photo, has nothing next to it that differs from the surface (a part that would be cut off), and at least 90% of each edge fits a straight line (left, right) or a curve (top, bottom).
 - A new page is stored with the default outline first. The suggestion replaces only that one, so it never changes an outline that the user set. It does not wait for the render gate and is given up after 10 s.
 - A page has its own `id`, because the two halves of a split page share a photo file. The file is deleted when no page uses it.
-- Draft version 2 added ids and curve points. Version 1 is read as it is; its page ids are the photo names.
+- Draft version 2 added ids and curve points, version 3 further shots, version 4 the name and creation time of the scan, version 5 the approval to retype a page, version 6 the switch to fill the background. Older versions are read as they are; the page ids of version 1 are the photo names.
+
+## Camera
+
+- `CameraSession` binds preview, photo and frame analysis to the lifecycle of the activity (this combination of streams is guaranteed on every camera level; without it the analysis is left out). The back camera is used, else the front one. It unbinds only its own use cases.
+- Photos: highest 4:3 resolution of the normal mode, JPEG 95, no flash, no location. The rotation of the display at the moment of the shutter goes into EXIF, which `PhotoDecoder` applies. The preview shows the whole 4:3 picture.
+- A photo goes through the same `prepareCapture` / `captureFinished` of `ScanSession` as one of the camera app. `CameraRun` refuses a second shutter press until the photo is stored or has failed, gives up after 30 s, and keeps the photo when the screen was left. A file that CameraX finishes after that is removed at the next load.
+- Hints: at most every 250 ms the brightness plane of a frame (about 1280 x 960) is checked by `FrameCheck` in the middle 80 %. Glare is a clipped spot in unclipped surroundings; blur is a small share of an edge falling into one pixel. Tilt comes from the gravity sensor, 12 to 50 degrees. `HintFilter` shows one hint, blur before glare before tilt, after two checks that agree. All limits are in `FrameThresholds` and untuned.
+
+## Several shots
+
+- A page has up to 3 shots: `Page.photo` and `Page.shots`, each further one with an optional outline. Added in draft version 3; older versions are read as they are. The render key names the shots and `MERGE_VERSION` only when there are any, so keys and paid readings of other pages stay valid.
+- A map leads from the page into each further photo: the outline of that shot (else of the first one), a homography, and a 9 x 12 grid of small offsets. `ShotAligner` finds it with block matching (zero-mean normalised cross-correlation, RANSAC with a fixed seed) on pictures of 256 to 2048 pixels and rates the shot not matched, rough or exact.
+- `MergePlanner` decides per glare area and tile of the glare mask. Pixels of another shot need: that shot exact and clean there, verified print nearby, the same print in place on the seam, a light difference that a smooth gain explains, and a darker result (glare only adds light). `ShotBlend` mixes over about 1 mm.
+- When nothing is replaced, one shot is used for the whole page: the first, or another of the same page that holds all of it with at most half the glare. A shot that is not matched is never used.
+- When a shot does not match, further start places are tried (the outline of the first shot, quarter turns). Further shots that meet in one area are compared with each other. `PageRenderer` renders the first shot, decodes of each further photo only the part under its tiles, and then corrects the merged picture: at most one decoded photo and one output bitmap at a time. The alignment holds greyscale pictures of about 20 MB. The last 32 plans are kept in memory, so that thumbnail, preview and export agree.
+- All limits are in `MergeThresholds` and untuned.
 
 ## Text layer
 
 - `OcrEngine.read` takes the rendered bitmap over. An ML Kit task cannot be cancelled, so `OcrSlot` keeps the slot and the bitmap until the task's completion listener runs, also after a timeout (60 s) or a cancel. No further recognition starts before that. Before rendering a page, an export with text waits for it and fails when it does not end; an export without text waits at most 5 s and then continues.
 - Recognition runs outside the render gate, so previews are not blocked by it.
+- A render waits 60 s for its turn. The export and thumbnails wait up to ten times as long by asking again (`retryWhenBusy`).
 - The page is encoded as JPEG before recognition starts, because recognition ends with the bitmap recycled. Both see the same uncompressed pixels.
 - A failure is a `RecognitionException` with the page number; no file is written. The user may export again without text and chooses the location again, because the empty document of the failed export is deleted.
 - The PDF has one Type0 font per file (`Identity-H`, CIDFontType2), written only when a page has words. It embeds the glyphless font of Tesseract (`NOTICE`); every CID shows its one empty glyph, half as wide as the text size. Words are drawn with render mode 3. All words of a line share one size and baseline (the medians of their box heights and bottoms), so that readers keep them in one line; each word has its own `x` and `Tz` so that it spans its box in width. Characters outside the BMP and control characters are dropped.
 - The manifest removes `ACCESS_NETWORK_STATE` and the `datatransport` services and receiver that ML Kit brings. Without the backend service its reporting has no destination, which matters because the app has `INTERNET` for reading with a model.
+
+## Retyped pages
+
+- Retyping is an approval of what the user saw: `Page.rebuild` holds a key of the render key, `OCR_VERSION`, `GLARE_VERSION` and `REBUILD_VERSION`, and counts only while it fits. It is not part of the render key, so readings and paid model answers stay valid. `keep` holds the boxes of words that the user put back; a change of outline, turn, format or shots forgets them. A reading with a model that doubts fewer words than the one before withdraws the approval.
+- `PageFinisher` is used by preview and export. It gets the reading (made if needed), renders the page again at full size, lets `RebuildPlanner` decide, and paints in bands. Planning and painting run outside the render gate.
+- The rule is that nothing disappears that was not retyped with certainty or is blank paper. A word is retyped only when it was read with a confidence of 0.8, no model doubts, moved or added it, the font has its characters, it has a letter or digit, no glare lies on it, there is clean paper around it, its ink has no more marks and small marks than its text explains (and the dots of its umlauts), no long run of ink, no faint print beside the ink, and its width, height and baseline fit the font. Marks that stand alone high or low must be explained by characters that stand there. Sizes and baselines come from the recognition alone, and the tiles of every recognised word that is not set are kept.
+- A tile of 2 mm is blank only without any darker or coloured pixel. Tiles under glare, neighbours of kept tiles, blank areas that do not reach the page border and the rectangles of pictures stay; words that touch a picture are given back.
+- The PDF holds one JPEG and both fonts: retyped words filled in Noto Sans (subset, glyph numbers as codes), all other words invisible as before. A file without retyped pages is written as before. The screen draws the same font without kerning and ligatures.
+- All limits are in `RebuildThresholds` and untuned.
+
+## Filled background
+
+- `Page.fillBackground` is applied after rendering and is not part of the render key. Recognition, glare detection and crops for a model see the unfilled page.
+- `PageFinisher` measures the spots on the very bitmap that it fills, for preview and export alike; no stored patch is applied. The reading stores only the areas (`PageReading.fill`), measured the same way, for the report.
+- A spot is filled only when it is small, washed out, holds nothing darker than its surroundings and no step or bend that added light would not make, the surroundings follow one plane of colour, and it is away from all words and text blocks of the recognition and of a model. The fill is that plane plus grain. All limits are in `FillThresholds`, untuned.
 
 ## Glare
 
@@ -86,23 +124,32 @@ Preview and export use the same renderer at different sizes. The paper white alw
 ## Reading with a model
 
 - `chooseRegions` picks uncertain OCR lines (merged within their block, at most 12 lines) across the width of the block, and glare without words. At most 12 areas and 60 % of a page; glare first.
-- The plan of a page (`ModelPage`: render key, recognised text it was made from, areas, answers) is stored as `model-<pageId>.json`, written only through `ScanSession` while the page still has that key. It is made once per rendering, so nothing is asked twice. A run names the render keys that it counted and sends nothing for a page that changed. The corrected text is computed from it (`corrected()`), by the report and the export alike.
+- The plan of a page (`ModelPage`: render key, recognised text it was made from, areas, answers) is stored as `model-<pageId>.json`, written only through `ScanSession` while the page still has that key. It is made once per rendering, so nothing is asked twice. A run names the render keys that it counted and sends nothing for a page that changed. The corrected text is computed from it (`corrected()`), by the report and the export alike. An answered plan that a new rendering replaces is kept as `model-<pageId>.<hash of the key>.json` and counts again when the page is as it was; both go with the page.
 - `crops` renders without colour correction and sheen reduction, cuts all areas, releases the bitmap, then blanks, scales and encodes (colour and CLAHE grey). No gate or bitmap is held during requests.
 - `ReadingJob` asks one request at a time, at most 40 per run. `OpenRouter` stores a received answer also when the caller is cancelled. Retries: 408, 429, 503, 529, three times, `Retry-After` up to 60 s. Never after a failure once the body was sent, 502 or 524. A truncated answer is asked for once more.
 - `decide` aligns the two readings with each other and with the OCR words. Answers that the recognition does not confirm, and refusals, are unusable. At the edges only chatter is dropped; lines that OCR missed are placed in the hidden glare parts. A word is settled by a stronger model only when it agrees with an earlier unmarked reading.
-- `ReadingRun` is one per process (`SharedScan`), with its own scope. It ends with the process.
+- `ReadingRun` is one per process (`SharedScan`), with its own scope. Its state names the scan that it reads (`ReadingTarget`), so another scan shows that one is being read and cannot start. It ends with the process.
 - The key is never in a saved instance state, an exception message or a `toString`. `UrlTransport` follows no redirects and uses fixed-length streaming, so the platform does not send a POST twice.
 
 ## App
 
-- Three screens: page list, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
+- Five screens: page list, list of scans, camera, page editor (outline and result) and review report. The current screen is state in `ScanViewModel`.
 - A change to the scan becomes visible only after it was stored. Photo files are deleted only after that.
-- A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession`, which loads the scan once, and one exporter, which clears old cache files once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
+- A second activity can exist, started by another app and then by the launcher. All activities of the process share one `ScanSession` per scan, which loads that scan once; old cache files of exports are cleared once. `launchMode` is not used: it would close the camera or picker above the activity, or not cover the case.
 - One capture at a time: `ScanSession` refuses a second one until the result came back, and each capture gets a new file name. When the `ViewModel` that opened the camera is cleared, the capture can be replaced; its result, if it still arrives, adds its page. The activity keeps the file name in its saved state for that. A capture that was pending at the start of the process counts the same way. Known limit: while another activity waits for the camera, "Take photo" does nothing and shows no message.
 - The activity result callbacks are registered with the activity, so that results arrive after the app was stopped. `ScanSession` makes them wait for the stored scan.
-- The photo folder `files/scan` is shared with the camera app through a `FileProvider`, one file at a time.
+- The photo folders `files/scan` and `files/scans` are shared with the camera app through a `FileProvider`, one file at a time.
+- The result view of a page holds the switches, the zoom and the words of the retyped page; thumbnails always show the page image.
 - The outline view shows the photo turned by the page's quarter turns. The stored outline always refers to the upright photo.
 - Export writes to the cache, then copies to the chosen document. After a failure the document is deleted, except when it already had content and was not opened yet.
+
+## Several scans
+
+- `ScanLibrary` keeps one `ScanSession` per scan id for the life of the process. A session is never replaced and an id is never used again, so whatever holds a session stays with its scan.
+- New scans are in `files/scans/scan-<UUID>/`. The scan from before the list stays in `files/scan` with the id `scan`; nothing is moved. `files/scans/open` names the scan opened last.
+- Only `DraftStore.create` makes a folder. A delete moves the folder to `files/scans/.trash-<UUID>` in one step, then removes it, and the next start removes what is left. The session is `Deleted` afterwards: late imports, photos, readings and answers store nothing and cannot bring the folder back.
+- Listing reads drafts without cleaning up; only loading a scan removes unused files, as before.
+- Each activity has its own open scan (`LibraryRun`). The camera app, the photo picker and the file dialog save the id of the scan that they were opened for, so their results find it after a restart; without a saved id it is `scan`.
 
 ## Decoding findings
 
@@ -112,7 +159,7 @@ Preview and export use the same renderer at different sizes. The paper white alw
 
 ## Device tests
 
-CI runs them on API 35 and API 37 emulators, where the tests that need real pages are skipped. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
+CI runs them on API 35 and API 37 emulators, where the tests that need real pages are skipped, and the camera test where the emulator has no camera. With an API 35 emulator or a phone connected: `./gradlew connectedDebugAndroidTest`.
 
 ### Real pages
 

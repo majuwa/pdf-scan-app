@@ -54,13 +54,13 @@ private val CONTENT_WIDTH = 640.dp
 @Composable
 fun PageListScreen(
     viewModel: ScanViewModel,
+    images: PageImages?,
     scan: ScanState,
     actions: ScanActions,
     messages: @Composable () -> Unit,
 ) {
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val draft = (scan as? ScanState.Ready)?.draft
-    var confirmNewScan by rememberSaveable { mutableStateOf(false) }
     var chooseFormat by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -68,14 +68,20 @@ fun PageListScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
+                navigationIcon = {
+                    // The import shows its progress here, and its scan stays the open one.
+                    IconButton(onClick = { viewModel.show(Screen.Library) }, enabled = !importing) {
+                        Icon(painterResource(R.drawable.ic_library), stringResource(R.string.library))
+                    }
+                },
                 actions = {
                     if (draft != null) {
                         TextButton(onClick = { chooseFormat = true }) {
                             Text(stringResource(R.string.format_button, formatName(draft.format)))
                         }
                         TextButton(
-                            onClick = { confirmNewScan = true },
-                            enabled = draft.pages.isNotEmpty() && !importing,
+                            onClick = viewModel.library::newScan,
+                            enabled = (draft.pages.isNotEmpty() || draft.name != null) && !importing,
                         ) { Text(stringResource(R.string.new_scan)) }
                     }
                 },
@@ -87,21 +93,20 @@ fun PageListScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             when (scan) {
-                ScanState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                ScanState.Unreadable -> UnreadableScan { confirmNewScan = true }
-                is ScanState.Ready -> Pages(viewModel, scan.draft)
+                ScanState.Loading, ScanState.Deleted -> {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                }
+
+                ScanState.Unreadable -> {
+                    UnreadableScan(viewModel.library::newScan) { viewModel.show(Screen.Library) }
+                }
+
+                is ScanState.Ready -> {
+                    images?.let { Pages(viewModel, it, scan.draft) }
+                }
             }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-    }
-    if (confirmNewScan) {
-        ConfirmDialog(
-            title = stringResource(R.string.new_scan_title),
-            text = stringResource(R.string.new_scan_text),
-            confirm = stringResource(R.string.new_scan_confirm),
-            onConfirm = { viewModel.change { newScan() } },
-            onDismiss = { confirmNewScan = false },
-        )
     }
     if (chooseFormat && draft != null) {
         FormatDialog(
@@ -119,10 +124,25 @@ private fun AddAndExport(
     actions: ScanActions,
     onReport: () -> Unit,
 ) {
+    var checking by rememberSaveable { mutableStateOf(false) }
+    val retyped = retypedPages(draft)
+    if (checking) {
+        ConfirmDialog(
+            title = stringResource(R.string.retype_export_title),
+            text = stringResource(R.string.retype_export_text, retyped.joinToString(", ")),
+            confirm = stringResource(R.string.retype_export_confirm),
+            onConfirm = actions.exportPdf,
+            onDismiss = { checking = false },
+        )
+    }
     Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = CONTENT_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = actions.takePhoto, enabled = !importing, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(
+                    onClick = { actions.openCamera(null) },
+                    enabled = !importing,
+                    modifier = Modifier.weight(1f),
+                ) {
                     Text(stringResource(R.string.take_photo), textAlign = TextAlign.Center)
                 }
                 FilledTonalButton(onClick = actions.addPhotos, enabled = !importing, modifier = Modifier.weight(1f)) {
@@ -130,7 +150,7 @@ private fun AddAndExport(
                 }
             }
             Button(
-                onClick = actions.exportPdf,
+                onClick = { if (retyped.isEmpty()) actions.exportPdf() else checking = true },
                 enabled = draft.pages.isNotEmpty() && !importing,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.export_pdf)) }
@@ -144,7 +164,10 @@ private fun AddAndExport(
 }
 
 @Composable
-private fun UnreadableScan(onNewScan: () -> Unit) {
+private fun UnreadableScan(
+    onNewScan: () -> Unit,
+    onLibrary: () -> Unit,
+) {
     Column(
         Modifier.widthIn(max = CONTENT_WIDTH).padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -152,12 +175,14 @@ private fun UnreadableScan(onNewScan: () -> Unit) {
     ) {
         Text(stringResource(R.string.unreadable_scan), textAlign = TextAlign.Center)
         Button(onClick = onNewScan) { Text(stringResource(R.string.new_scan)) }
+        TextButton(onClick = onLibrary) { Text(stringResource(R.string.library)) }
     }
 }
 
 @Composable
 private fun Pages(
     viewModel: ScanViewModel,
+    images: PageImages,
     draft: Draft,
 ) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -177,6 +202,7 @@ private fun Pages(
             itemsIndexed(draft.pages, key = { _, page -> page.id }) { index, page ->
                 PageRow(
                     viewModel = viewModel,
+                    images = images,
                     page = page,
                     format = draft.format,
                     number = index + 1,
@@ -202,6 +228,7 @@ private fun Pages(
 @Composable
 private fun PageRow(
     viewModel: ScanViewModel,
+    images: PageImages,
     page: Page,
     format: PageFormat,
     number: Int,
@@ -214,7 +241,7 @@ private fun PageRow(
         modifier = Modifier.fillMaxWidth().semantics { onClick(label = editLabel, action = null) },
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumbnail(viewModel.images, page, format, number)
+            Thumbnail(images, page, format, number)
             Text(
                 stringResource(R.string.page_number, number),
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
@@ -234,7 +261,7 @@ private fun PageRow(
 }
 
 @Composable
-private fun Thumbnail(
+internal fun Thumbnail(
     images: PageImages,
     page: Page,
     format: PageFormat,

@@ -29,7 +29,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -41,7 +45,8 @@ import androidx.compose.ui.unit.dp
 import de.majuwa.android.pdfscan.R
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
-import de.majuwa.android.pdfscan.imaging.CorrectionModel
+import de.majuwa.android.pdfscan.draft.removeShot
+import de.majuwa.android.pdfscan.draft.withOutline
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.straightened
 
@@ -51,6 +56,8 @@ private const val QUARTERS = 4
 @Composable
 fun EditorScreen(
     viewModel: ScanViewModel,
+    images: PageImages,
+    actions: ScanActions,
     draft: Draft,
     page: Page,
     editor: Screen.Editor,
@@ -59,6 +66,8 @@ fun EditorScreen(
     val view = editor.view
     val number = draft.pages.indexOfFirst { it.id == page.id } + 1
     val update = { change: (Page) -> Page -> viewModel.change { edit { it.update(page.id, change) } } }
+    var chosen by rememberSaveable(page.id) { mutableIntStateOf(0) }
+    val shot = chosen.coerceIn(0, page.shots.size)
 
     Scaffold(
         snackbarHost = messages,
@@ -91,18 +100,35 @@ fun EditorScreen(
             ViewChoice(view) { viewModel.show(editor.copy(view = it)) }
             when (view) {
                 EditorView.OUTLINE -> {
-                    OutlineView(viewModel.images, page, Modifier.weight(1f).fillMaxWidth()) { outline ->
-                        update { it.copy(outline = outline) }
+                    val shown = page.shown(shot)
+                    val file = page.shots.getOrNull(shot - 1)?.photo
+                    // A view of its own for each shot, so that no old photo shows under a new outline.
+                    key(shown.photo) {
+                        OutlineView(images, shown, Modifier.weight(1f).fillMaxWidth()) { outline ->
+                            update { it.withOutline(file, outline) }
+                        }
                     }
                     OutlineActions(
-                        page = page,
-                        onStraighten = { update { it.copy(outline = it.outline.straightened()) } },
+                        page = shown,
+                        canSplit = shot == 0,
+                        onStraighten = { update { it.withOutline(file, shown.outline.straightened()) } },
                         onSplit = { viewModel.change { split(page) } },
+                    )
+                    ShotRow(
+                        page = page,
+                        selected = shot,
+                        onSelect = { chosen = it },
+                        onCamera = { actions.openCamera(page.id) },
+                        onPhotos = { actions.addShotPhotos(page.id) },
+                        onRemove = { photo ->
+                            chosen = 0
+                            viewModel.change { removeShot(page.id, photo) }
+                        },
                     )
                 }
 
                 EditorView.RESULT -> {
-                    ResultView(viewModel.images, page, draft.format, Modifier.weight(1f), update)
+                    ResultView(images, page, draft.format, Modifier.weight(1f), update)
                 }
             }
         }
@@ -132,64 +158,24 @@ private fun ViewChoice(
 @Composable
 private fun OutlineActions(
     page: Page,
+    canSplit: Boolean,
     onStraighten: () -> Unit,
     onSplit: () -> Unit,
 ) {
-    val splittable = remember(page.outline, page.quarterTurns) { page.halves(page.id) != null }
+    val splittable =
+        remember(page.outline, page.quarterTurns) { page.copy(shots = emptyList()).halves(page.id) != null }
     FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center) {
         TextButton(onClick = onStraighten, enabled = page.outline.curved) {
             Text(stringResource(R.string.straighten_edges))
         }
-        TextButton(onClick = onSplit, enabled = splittable) { Text(stringResource(R.string.split_page)) }
-    }
-}
-
-/** The finished page as the PDF will show it, with what the correction did. */
-@Composable
-private fun ResultView(
-    images: PageImages,
-    page: Page,
-    format: PageFormat,
-    modifier: Modifier,
-    update: ((Page) -> Page) -> Unit,
-) {
-    val state by loaded(page to format) { images.preview(page, format) }
-    val shown = state
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-            when (shown) {
-                Loaded.Busy -> {
-                    CircularProgressIndicator(Modifier.size(48.dp))
-                }
-
-                Loaded.Failed -> {
-                    Text(stringResource(R.string.photo_error), textAlign = TextAlign.Center)
-                }
-
-                is Loaded.Done -> {
-                    Image(
-                        shown.value.bitmap,
-                        contentDescription = stringResource(R.string.result_description),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
+        if (canSplit) {
+            TextButton(onClick = onSplit, enabled = splittable) { Text(stringResource(R.string.split_page)) }
         }
-        if (shown is Loaded.Done) {
-            Text(
-                stringResource(correctionText(shown.value.correction)),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                textAlign = TextAlign.Center,
-            )
-        }
-        SwitchRow(R.string.correct_colours, page.correction) { on -> update { it.copy(correction = on) } }
-        SwitchRow(R.string.reduce_glare, page.reduceGlare) { on -> update { it.copy(reduceGlare = on) } }
     }
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     label: Int,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
@@ -206,11 +192,3 @@ private fun SwitchRow(
         Switch(checked = checked, onCheckedChange = null)
     }
 }
-
-private fun correctionText(model: CorrectionModel?): Int =
-    when (model) {
-        CorrectionModel.CURVED, CorrectionModel.PLANE -> R.string.correction_uneven
-        CorrectionModel.UNIFORM -> R.string.correction_uniform
-        CorrectionModel.NONE -> R.string.correction_none
-        null -> R.string.correction_off
-    }

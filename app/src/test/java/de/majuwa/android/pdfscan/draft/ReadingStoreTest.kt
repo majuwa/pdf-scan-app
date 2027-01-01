@@ -3,13 +3,23 @@ package de.majuwa.android.pdfscan.draft
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
+import de.majuwa.android.pdfscan.llm.Answer
+import de.majuwa.android.pdfscan.llm.ModelPage
+import de.majuwa.android.pdfscan.llm.Region
+import de.majuwa.android.pdfscan.llm.RegionReading
+import de.majuwa.android.pdfscan.llm.Step
+import de.majuwa.android.pdfscan.text.Box
 import de.majuwa.android.pdfscan.text.PageReading
 import de.majuwa.android.pdfscan.text.PageText
 import de.majuwa.android.pdfscan.text.Recognition
+import de.majuwa.android.pdfscan.text.TextLine
+import de.majuwa.android.pdfscan.text.Word
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +30,7 @@ class ReadingStoreTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    private val folder by lazy { File(temporary.root, "scan") }
+    private val folder by lazy { File(temporary.root, "scan").apply { mkdirs() } }
 
     private fun session(): ScanSession {
         var names = 0
@@ -63,6 +73,25 @@ class ReadingStoreTest {
         assertNotEquals(key, page.copy(correction = false).renderKey(PageFormat.A4))
         assertNotEquals(key, page.copy(reduceGlare = true).renderKey(PageFormat.A4))
         assertNotEquals(key, page.renderKey(PageFormat.A5))
+    }
+
+    @Test
+    fun `the fill switch changes no key, so readings and answers stay`() {
+        val page = Page("a")
+
+        assertEquals(page.renderKey(PageFormat.A4), page.copy(fillBackground = true).renderKey(PageFormat.A4))
+    }
+
+    @Test
+    fun `a stored reading from before the areas to fill loads without them`() {
+        val session = session()
+        val page = session.withPage()
+        runBlocking { session.storeReading(page.id, reading(page)) }
+        val stored = File(folder, "reading-p1.json")
+        stored.writeText(stored.readText().replace(",\"fill\":null", ""))
+
+        assertNull(session().stored(page)?.currentFill)
+        assertEquals(PageText(), session().stored(page)?.currentText)
     }
 
     @Test
@@ -112,11 +141,11 @@ class ReadingStoreTest {
         val page = session.withPage()
         runBlocking {
             session.storeReading(page.id, reading(page))
-            session.newScan()
+            session.deleteAll(File(temporary.root, "trash"))
             session.storeReading(page.id, reading(page))
         }
 
-        assertEquals(listOf("draft.json"), files())
+        assertFalse(folder.exists())
     }
 
     @Test
@@ -128,5 +157,64 @@ class ReadingStoreTest {
         session()
 
         assertEquals(listOf("draft.json", page.photo), files())
+    }
+
+    private fun model(
+        page: Page,
+        answered: Boolean,
+        content: String = "",
+    ): ModelPage {
+        val word = Word("Karte", Box(0.1, 0.1, 0.3, 0.12), 0.9f)
+        val region = Region(listOf(0), listOf(word.box))
+        val answers =
+            if (answered) listOf(Answer(Step.FIRST, "model", content, "stop")) else emptyList()
+        return ModelPage(
+            page.renderKey(PageFormat.A4),
+            PageText(listOf(TextLine(listOf(word)))),
+            emptyList(),
+            listOf(RegionReading(region, answers)),
+            started = answered,
+        )
+    }
+
+    private fun ScanSession.read(page: Page) = runBlocking { modelPage(page, PageFormat.A4) }
+
+    @Test
+    fun `paid answers survive a new rendering and count again when the page is as it was`() {
+        val session = session()
+        val page = session.withPage()
+        val paid = model(page, answered = true)
+        runBlocking { session.storeModelPage(page.id, paid) }
+        val changed = page.copy(quarterTurns = 1)
+        runBlocking { session.edit { it.update(page.id) { changed } } }
+
+        runBlocking { session.storeModelPage(page.id, model(changed, answered = false)) }
+        runBlocking { session.edit { it.update(page.id) { page } } }
+
+        assertEquals(paid, session().read(page))
+        runBlocking { session.delete(page.id) }
+        assertEquals(listOf("draft.json"), files())
+    }
+
+    @Test
+    fun `an approval is withdrawn when models no longer doubt a word`() {
+        val session = session()
+        val page = session.withPage().retype(true, PageFormat.A4)
+        runBlocking { session.edit { it.update(page.id) { page } } }
+
+        fun approved() =
+            runBlocking { session.draft() }
+                ?.pages
+                ?.single()
+                ?.activeRebuild(PageFormat.A4)
+
+        // Glare lies on the word, so it is in doubt.
+        val doubted = model(page, answered = true).copy(glare = listOf(Box(0.0, 0.0, 1.0, 1.0)), regions = emptyList())
+        runBlocking { session.storeModelPage(page.id, doubted) }
+        assertNotNull(approved())
+        // The same rendering, read without the doubt.
+        runBlocking { session.storeModelPage(page.id, doubted.copy(glare = emptyList())) }
+
+        assertNull(approved())
     }
 }

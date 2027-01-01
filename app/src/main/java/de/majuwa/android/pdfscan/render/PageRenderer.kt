@@ -4,23 +4,25 @@ import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.draft.renderKey
+import de.majuwa.android.pdfscan.fill.BackgroundFill
 import de.majuwa.android.pdfscan.imaging.EdgeDetector
 import de.majuwa.android.pdfscan.imaging.GlareDetector
 import de.majuwa.android.pdfscan.imaging.GlareMask
+import de.majuwa.android.pdfscan.imaging.MergeSummary
 import de.majuwa.android.pdfscan.imaging.PageArea
 import de.majuwa.android.pdfscan.imaging.PageFormat
 import de.majuwa.android.pdfscan.imaging.PageRect
 import de.majuwa.android.pdfscan.imaging.PageSize
 import de.majuwa.android.pdfscan.imaging.PaperEstimator
 import de.majuwa.android.pdfscan.imaging.PaperField
-import de.majuwa.android.pdfscan.imaging.PixelSource
-import de.majuwa.android.pdfscan.imaging.Point
 import de.majuwa.android.pdfscan.imaging.Quad
 import de.majuwa.android.pdfscan.imaging.Resampler
 import de.majuwa.android.pdfscan.imaging.SheenReduction
 import de.majuwa.android.pdfscan.imaging.area
 import de.majuwa.android.pdfscan.imaging.trimmed
 import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.FILL_VERSION
+import de.majuwa.android.pdfscan.text.FillAreas
 import de.majuwa.android.pdfscan.text.GLARE_VERSION
 import de.majuwa.android.pdfscan.text.GlareAreas
 import de.majuwa.android.pdfscan.text.OCR_VERSION
@@ -39,21 +41,21 @@ private const val ANALYSIS_EDGE = 1024
 private const val BAND_ROWS = 128
 private const val MM_PER_INCH = 25.4
 
-private val WHOLE_PHOTO = Quad(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0), Point(0.0, 1.0))
-
 /** One renderer turn for the whole app, to limit memory. */
 private val appGate = RenderGate()
 
 /**
  * A rendered page. [size] is the full output size of the page, also when [bitmap] is a smaller
  * preview. [paper] is the estimated paper white, or null when correction is switched off. [glare]
- * is found in the uncorrected page, whether correction is on or not.
+ * is found in the uncorrected page, whether correction is on or not. Everything is measured on the
+ * page after its shots were merged; [merge] tells what that did, null for a page with one shot.
  */
 class RenderedPage(
     val bitmap: Bitmap,
     val size: PageSize,
     val paper: PaperField?,
     val glare: GlareMask,
+    val merge: MergeSummary? = null,
 )
 
 /** What the small uncorrected rendering of a page tells about its light. */
@@ -61,15 +63,32 @@ private class Analysis(
     val paper: PaperField?,
     val glare: GlareMask,
     val sheen: SheenReduction?,
-)
+) {
+    /** Corrects a band of the page in place. */
+    fun correct(
+        band: IntArray,
+        width: Int,
+        height: Int,
+        firstRow: Int,
+        rows: Int,
+    ) {
+        // Glare adds light, so it is taken off before the paper white divides.
+        sheen?.apply(band, width, height, firstRow, rows)
+        paper?.apply(band, width, height, firstRow, rows)
+    }
+}
 
 /** Renders a page from its original photo, for previews and the export alike. */
 class PageRenderer(
     private val gate: RenderGate = appGate,
 ) {
+    private val merger = ShotMerger()
+
     /**
-     * Renders [page] of [photo] in [format]. With [maxEdge] the longer side has at most that many
-     * pixels. Throws [UnreadablePhotoException] or [RenderBusyException]; can be cancelled.
+     * Renders [page] of [photo] in [format]. Further shots of the page lie in the folder of [photo].
+     * With [maxEdge] the longer side has at most that many pixels. Throws [UnreadablePhotoException]
+     * or [RenderBusyException]; can be cancelled. A further shot that cannot be read does not fail
+     * the page.
      */
     suspend fun render(
         photo: File,
@@ -86,18 +105,40 @@ class PageRenderer(
                         .area()
                         .trimmed()
                 val size = PageSize.of(area, source.uprightWidth, source.uprightHeight, format)
+                val first = ShotSource(source, area)
+                // Aligned first, so that its pictures are gone before the output is allocated.
+                val plan =
+                    if (page.shots.isEmpty()) {
+                        null
+                    } else {
+                        val (width, height) = analysisSize(size)
+                        merger.plan(FirstShot(photo, first, width, height), page, format) { ensureActive() }
+                    }
+                // The first shot, or the one that is used alone. A cached plan holds its own object of the
+                // first shot, so which it is, is told by number: equal keys give equal pictures.
+                val base = plan?.takeIf { it.summary.alone != 0 }?.base ?: first
                 // Estimated first, so that its bitmap is gone before the large one is decoded.
-                val analysis = analyse(source, area, size, page)
+                val analysis = analyse(base, first, size, page, plan)
                 ensureActive()
 
                 val scale = minOf(1.0, (maxEdge ?: Int.MAX_VALUE).toDouble() / maxOf(size.widthPx, size.heightPx))
                 val width = (size.widthPx * scale).roundToInt().coerceAtLeast(1)
                 val height = (size.heightPx * scale).roundToInt().coerceAtLeast(1)
+                val merged = plan?.takeIf { it.blend != null }
                 val bitmap =
-                    withPagePixels(source, area, size.sourceDpi / (size.dpi * scale), width, height) { resampler ->
-                        draw(resampler, width, height, analysis)
+                    withPagePixels(
+                        base.photo,
+                        base.area,
+                        // Another shot than the first can have another resolution.
+                        if (base === first) size.sourceDpi / (size.dpi * scale) else density(base, width),
+                        width,
+                        height,
+                    ) { resampler ->
+                        // With donors, the light is corrected after they are in.
+                        draw(resampler, width, height, analysis.takeIf { merged == null })
                     }
-                RenderedPage(bitmap, size, analysis.paper, analysis.glare)
+                if (merged != null) finishMerged(bitmap, merged, analysis)
+                RenderedPage(bitmap, size, analysis.paper, analysis.glare, plan?.summary)
             }
         }
 
@@ -138,6 +179,30 @@ class PageRenderer(
             EdgeDetector.detect(pixels, width, height)
         }
 
+    /** Puts the further shots into [bitmap] and then corrects its light, all in place. */
+    private fun CoroutineScope.finishMerged(
+        bitmap: Bitmap,
+        plan: ShotPlan,
+        analysis: Analysis,
+    ) {
+        var complete = false
+        try {
+            val rows = BitmapRows(bitmap)
+            plan.blendInto(rows, bitmap.width, bitmap.height) { ensureActive() }
+            val band = IntArray(bitmap.width * minOf(BAND_ROWS, bitmap.height))
+            for (row in 0 until bitmap.height step BAND_ROWS) {
+                ensureActive()
+                val count = minOf(BAND_ROWS, bitmap.height - row)
+                rows.read(row, count, band)
+                analysis.correct(band, bitmap.width, bitmap.height, row, count)
+                rows.write(row, count, band)
+            }
+            complete = true
+        } finally {
+            if (!complete) bitmap.recycle()
+        }
+    }
+
     /** Fills a new bitmap band by band, so that it can be cancelled. */
     private fun CoroutineScope.draw(
         resampler: Resampler,
@@ -153,9 +218,7 @@ class PageRenderer(
                 ensureActive()
                 val rows = minOf(BAND_ROWS, height - row)
                 resampler.fill(row, rows, band)
-                // Glare adds light, so it is taken off before the paper white divides.
-                analysis?.sheen?.apply(band, width, height, row, rows)
-                analysis?.paper?.apply(band, width, height, row, rows)
+                analysis?.correct(band, width, height, row, rows)
                 output.setPixels(band, 0, width, 0, row, width, rows)
             }
             complete = true
@@ -165,19 +228,20 @@ class PageRenderer(
         }
     }
 
-    /** Uses only the photo, outline and format, so preview and export get the same result. */
-    private fun analyse(
-        source: Photo,
-        area: PageArea,
+    /** Uses only the photos, outlines and format, so preview and export get the same result. */
+    private fun CoroutineScope.analyse(
+        base: ShotSource,
+        first: ShotSource,
         size: PageSize,
         page: Page,
+        plan: ShotPlan?,
     ): Analysis {
-        val longMm = maxOf(size.widthMm, size.heightMm)
-        val width = (size.widthMm / longMm * ANALYSIS_EDGE).roundToInt()
-        val height = (size.heightMm / longMm * ANALYSIS_EDGE).roundToInt()
-        val dpi = ANALYSIS_EDGE / (longMm / MM_PER_INCH)
+        val (width, height) = analysisSize(size)
+        val dpi = ANALYSIS_EDGE / (maxOf(size.widthMm, size.heightMm) / MM_PER_INCH)
         val pixels = IntArray(width * height)
-        withPagePixels(source, area, size.sourceDpi / dpi, width, height) { it.fill(0, height, pixels) }
+        val perOutput = if (base === first) size.sourceDpi / dpi else density(base, width)
+        withPagePixels(base.photo, base.area, perOutput, width, height) { it.fill(0, height, pixels) }
+        plan?.blendInto(ArrayRows(pixels, width), width, height) { ensureActive() }
         val glare = GlareDetector.detect(pixels, width, height)
         return Analysis(
             paper = if (page.correction) PaperEstimator.estimate(pixels, width, height) else null,
@@ -185,43 +249,12 @@ class PageRenderer(
             sheen = if (page.reduceGlare) SheenReduction.of(pixels, glare) else null,
         )
     }
-
-    /** Decodes the outline's region and releases it after [use]. */
-    private inline fun <T> withPagePixels(
-        source: Photo,
-        area: PageArea,
-        sourcePerOutput: Double,
-        width: Int,
-        height: Int,
-        use: (Resampler) -> T,
-    ): T {
-        val bounds = storedRegion(area, source.orientation, source.storedWidth, source.storedHeight)
-        val sample = sampleSize(sourcePerOutput, bounds.width, bounds.height)
-        val region = bounds.aligned(sample, source.storedWidth, source.storedHeight)
-        val decoded = PhotoDecoder.decode(source, region, sample)
-        return try {
-            val map =
-                RegionMap(area.map, source.orientation, source.storedWidth, source.storedHeight, region)
-            use(Resampler(BitmapPixelSource(decoded), map, width, height))
-        } finally {
-            decoded.recycle()
-        }
-    }
 }
 
-private class BitmapPixelSource(
-    private val bitmap: Bitmap,
-) : PixelSource {
-    override val width = bitmap.width
-    override val height = bitmap.height
-
-    override fun read(
-        left: Int,
-        top: Int,
-        width: Int,
-        height: Int,
-        destination: IntArray,
-    ) = bitmap.getPixels(destination, 0, width, left, top, width, height)
+/** The size of the small rendering of a page of [size]. */
+private fun analysisSize(size: PageSize): Pair<Int, Int> {
+    val longMm = maxOf(size.widthMm, size.heightMm)
+    return (size.widthMm / longMm * ANALYSIS_EDGE).roundToInt() to (size.heightMm / longMm * ANALYSIS_EDGE).roundToInt()
 }
 
 /**
@@ -288,11 +321,22 @@ suspend fun PageRenderer.read(
             covered = rendered.glare.runs().map(PageRect::box),
             judged = rendered.glare.judged,
         )
+    // Measured before the recognition takes the bitmap over.
+    val fill =
+        withContext(Dispatchers.Default) {
+            val patches =
+                BackgroundFill.candidates(
+                    BitmapPixelSource(rendered.bitmap),
+                    rendered.glare,
+                ) { ensureActive() }
+            val aspect = rendered.bitmap.width.toDouble() / rendered.bitmap.height
+            FillAreas(FILL_VERSION, patches.map { it.area }, aspect)
+        }
     val recognition =
         try {
             Recognition(OCR_VERSION, ocr.read(rendered.bitmap))
         } catch (ignored: OcrException) {
             null
         }
-    return PageReading(page.renderKey(format), recognition, glare)
+    return PageReading(page.renderKey(format), recognition, glare, fill)
 }

@@ -38,7 +38,13 @@ class ModelTextTest {
     private val folder by lazy { File(temporary.root, "scan") }
 
     private fun session(): ScanSession {
-        val session = ScanSession(DraftStore(folder), { true }, lane = Dispatchers.Unconfined, newName = { "p" })
+        val session =
+            ScanSession(
+                DraftStore(folder.apply { mkdirs() }),
+                { true },
+                lane = Dispatchers.Unconfined,
+                newName = { "p" },
+            )
         runBlocking { session.load() }
         return session
     }

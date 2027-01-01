@@ -59,10 +59,14 @@ private class ResourceWords(
     override val glareUnjudged get() = resources.getString(R.string.report_glare_unjudged)
     override val pageUnread get() = resources.getString(R.string.report_page_unread)
     override val shortened get() = resources.getString(R.string.report_shortened)
+    override val retyped get() = resources.getString(R.string.report_retyped)
+    override val fillUnknown get() = resources.getString(R.string.report_fill_unknown)
 
     override fun page(number: Int) = resources.getString(R.string.page_number, number)
 
     override fun area(position: Position): String = at(R.string.report_glare, position)
+
+    override fun filled(position: Position): String = at(R.string.report_filled, position)
 
     override fun line(line: UncertainLine) =
         resources.getString(R.string.report_uncertain, line.words.joinToString(", "), line.line)
@@ -125,7 +129,11 @@ fun ReportScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
-            ModelPanel(viewModel.reading, viewModel.models, Modifier.widthIn(max = REPORT_WIDTH).fillMaxWidth())
+            val current by viewModel.library.current.collectAsStateWithLifecycle()
+            current?.let { viewModel.opened(it.id) }?.let {
+                val width = Modifier.widthIn(max = REPORT_WIDTH).fillMaxWidth()
+                ModelPanel(viewModel.reading, it.readingTarget, viewModel.models, width)
+            }
             when (val shown = state) {
                 is ReportState.Working -> {
                     Working(shown) { viewModel.show(Screen.Pages) }

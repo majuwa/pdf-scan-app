@@ -41,13 +41,15 @@ class ScanSessionTest {
         lane: CoroutineDispatcher = Dispatchers.Unconfined,
         isPhoto: (File) -> Boolean = { it.readText().startsWith(PHOTO) },
     ) = ScanSession(
-        store = DraftStore(folder),
+        store = DraftStore(folder.apply { mkdirs() }),
         isPhoto = isPhoto,
         lane = lane,
         newName = { "p${++names}" },
     )
 
     private fun loadedSession() = session().also { runBlocking { it.load() } }
+
+    private suspend fun ScanSession.deleteScan() = deleteAll(File(temporary.root, "trash"))
 
     private fun ScanSession.pages(): List<String> = runBlocking { draft()?.pages.orEmpty().map { it.photo } }
 
@@ -414,7 +416,7 @@ class ScanSessionTest {
         lateinit var session: ScanSession
         session =
             session(isPhoto = {
-                runBlocking { session.newScan() }
+                runBlocking { session.deleteScan() }
                 true
             })
         runBlocking { session.load() }
@@ -426,7 +428,7 @@ class ScanSessionTest {
     }
 
     @Test
-    fun `nothing can be added to an unreadable scan until a new one starts`() {
+    fun `nothing can be added to an unreadable scan, which can be deleted`() {
         folder.mkdirs()
         File(folder, "draft.json").writeText("{broken")
         File(folder, "old.jpg").writeText(PHOTO)
@@ -434,14 +436,14 @@ class ScanSessionTest {
 
         assertEquals(ScanState.Unreadable, session.state.value)
         assertNull(runBlocking { session.prepareCapture() })
-        assertEquals(0, add(session, 1))
+        assertEquals(1, add(session, 1))
         assertEquals("{broken", File(folder, "draft.json").readText())
         assertEquals(listOf("old.jpg"), photos())
 
-        runBlocking { session.newScan() }
+        runBlocking { session.deleteScan() }
 
-        assertEquals(ScanState.Ready(Draft()), session.state.value)
-        assertEquals(emptyList<String>(), photos())
+        assertEquals(ScanState.Deleted, session.state.value)
+        assertFalse(folder.exists())
     }
 
     private val found = Quad(Point(0.2, 0.2), Point(0.8, 0.2), Point(0.8, 0.8), Point(0.2, 0.8))
@@ -450,7 +452,7 @@ class ScanSessionTest {
         outline: Quad?,
         suggest: suspend (File) -> Quad? = { outline },
     ) = ScanSession(
-        store = DraftStore(folder),
+        store = DraftStore(folder.apply { mkdirs() }),
         isPhoto = { it.readText().startsWith(PHOTO) },
         lane = Dispatchers.Unconfined,
         newName = { "p${++names}" },
@@ -556,5 +558,250 @@ class ScanSessionTest {
         runBlocking { session.delete(second.id) }
 
         assertEquals(emptyList<String>(), photos())
+    }
+
+    private fun ScanSession.shots(id: String): List<String> =
+        runBlocking {
+            draft()
+                ?.pages
+                .orEmpty()
+                .first { it.id == id }
+                .shots
+                .map { it.photo }
+        }
+
+    private fun ScanSession.takeShot(page: String): CaptureResult =
+        runBlocking {
+            val file = checkNotNull(prepareCapture())
+            file.writeText(PHOTO)
+            captureFinished(true, file.name, page)
+        }
+
+    @Test
+    fun `a photo taken for a page becomes its shot`() {
+        val session = loadedSession()
+        add(session, 2)
+
+        val result = session.takeShot("p2")
+
+        assertEquals(CaptureResult.ShotAdded("p2", "p3.jpg"), result)
+        assertEquals(listOf("p1", "p2"), session.pages())
+        assertEquals(listOf("p3.jpg"), session.shots("p2"))
+        // A result delivered twice changes nothing.
+        assertEquals(CaptureResult.Nothing, runBlocking { session.captureFinished(true, "p3.jpg", "p2") })
+        assertEquals(listOf("p3.jpg"), session.shots("p2"))
+    }
+
+    @Test
+    fun `a shot for a page that is gone or full is removed`() {
+        val session = loadedSession()
+        add(session, 1)
+        repeat(2) { session.takeShot("p1") }
+
+        assertEquals(CaptureResult.Nothing, session.takeShot("p1"))
+        assertEquals(CaptureResult.Nothing, session.takeShot("gone"))
+
+        assertEquals(listOf("p1"), session.pages())
+        assertEquals(listOf("p1", "p2.jpg", "p3.jpg"), photos())
+    }
+
+    @Test
+    fun `picked photos become shots up to the limit and the rest are counted`() {
+        val session = loadedSession()
+        add(session, 1)
+        val failing = { null as InputStream? }
+
+        val failed =
+            runBlocking { session.import(listOf(source(PHOTO), failing, source(PHOTO), source(PHOTO)), "p1") }
+
+        assertEquals(2, failed)
+        assertEquals(listOf("p2", "p4"), session.shots("p1"))
+        assertEquals(listOf("p1", "p2", "p4"), photos())
+    }
+
+    @Test
+    fun `removing a shot deletes its file`() {
+        val session = loadedSession()
+        add(session, 1)
+        runBlocking { session.import(listOf(source(PHOTO), source(PHOTO)), "p1") }
+
+        runBlocking { session.removeShot("p1", "p2") }
+
+        assertEquals(listOf("p3"), session.shots("p1"))
+        assertEquals(listOf("p1", "p3"), photos())
+    }
+
+    @Test
+    fun `deleting a page removes the files of all its shots`() {
+        val session = loadedSession()
+        add(session, 2)
+        runBlocking { session.import(listOf(source(PHOTO), source(PHOTO)), "p1") }
+
+        runBlocking { session.delete("p1") }
+
+        assertEquals(listOf("p2"), photos())
+    }
+
+    @Test
+    fun `halves of a split page share the files of all shots`() {
+        val session = loadedSession()
+        add(session, 1)
+        runBlocking {
+            session.import(listOf(source(PHOTO)), "p1")
+            session.split(checkNotNull(session.draft()).pages.single())
+        }
+        val (left, right) = checkNotNull(runBlocking { session.draft() }).pages
+
+        runBlocking {
+            session.delete(left.id)
+            assertEquals(listOf("p1", "p2"), photos())
+            session.delete(right.id)
+        }
+
+        assertEquals(emptyList<String>(), photos())
+    }
+
+    @Test
+    fun `an outline is suggested for a shot only while it has none`() {
+        val found = Quad(Point(0.1, 0.1), Point(0.9, 0.1), Point(0.9, 0.9), Point(0.1, 0.9))
+        val session =
+            ScanSession(
+                store = DraftStore(folder.apply { mkdirs() }),
+                isPhoto = { true },
+                lane = Dispatchers.Unconfined,
+                newName = { "p${++names}" },
+                suggest = { found },
+            )
+        runBlocking { session.load() }
+        add(session, 1)
+        runBlocking { session.import(listOf(source(PHOTO)), "p1") }
+
+        fun shot() =
+            runBlocking { session.draft() }
+                ?.pages
+                ?.single()
+                ?.shots
+                ?.single()
+        assertEquals(found, shot()?.outline)
+
+        val set = Quad.DEFAULT
+        runBlocking {
+            session.edit { it.update("p1") { page -> page.withOutline("p2", set) } }
+            session.suggestOutline("p1", "p2")
+        }
+
+        assertEquals(set, shot()?.outline)
+    }
+
+    @Test
+    fun `a new scan during an import of shots keeps none of them`() {
+        val session = loadedSession()
+        add(session, 1)
+        val interrupting: () -> InputStream? = {
+            runBlocking { session.deleteScan() }
+            PHOTO.byteInputStream()
+        }
+
+        val failed = runBlocking { session.import(listOf(interrupting), "p1") }
+
+        assertEquals(1, failed)
+        assertEquals(emptyList<String>(), photos())
+    }
+
+    @Test
+    fun `whatever arrives after a delete stores nothing and makes no folder`() {
+        val session = loadedSession()
+        add(session, 1)
+        val file = runBlocking { session.prepareCapture() } ?: error("no file")
+
+        runBlocking {
+            session.deleteScan()
+            assertEquals(CaptureResult.Nothing, session.captureFinished(true, file.name))
+            assertNull(session.prepareCapture(Any()))
+            assertEquals(1, session.import(listOf(source(PHOTO))))
+            session.edit { it.copy(name = "late") }
+            session.suggestOutline("p1")
+            session.delete("p1")
+        }
+
+        assertEquals(ScanState.Deleted, session.state.value)
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun `a delete runs after the change in front of it and before the one behind`() {
+        val lane = QueuedDispatcher()
+        val session = session(lane)
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { session.load() }
+        lane.runAll()
+        val first = scope.launch { session.edit { it.copy(name = "a") } }
+        val delete = scope.launch { session.deleteScan() }
+        val late = scope.launch { session.edit { it.copy(name = "b") } }
+
+        lane.runAll()
+
+        assertTrue(first.isCompleted && delete.isCompleted && late.isCompleted)
+        assertEquals(ScanState.Deleted, session.state.value)
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun `an import that is interrupted by a delete stores nothing`() {
+        val session = loadedSession()
+        val deleting: () -> InputStream? = {
+            runBlocking { session.deleteScan() }
+            PHOTO.byteInputStream()
+        }
+
+        val failed = runBlocking { session.import(listOf(deleting, source(PHOTO))) }
+
+        assertEquals(2, failed)
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun `a delete that fails leaves the scan as it was`() {
+        val session = loadedSession()
+        add(session, 1)
+        val blocked = temporary.newFile("blocked")
+
+        assertThrows(IOException::class.java) { runBlocking { session.deleteAll(File(blocked, "trash")) } }
+
+        assertEquals(listOf("p1"), session.pages())
+        assertEquals(listOf("p1"), photos())
+    }
+
+    @Test
+    fun `a scan whose folder is gone is deleted`() {
+        val session = ScanSession(DraftStore(File(temporary.root, "none")), isPhoto = { true })
+
+        runBlocking { session.load() }
+
+        assertEquals(ScanState.Deleted, session.state.value)
+    }
+
+    /** Runs nothing until it is told to. */
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queue = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            queue.add(block)
+        }
+
+        fun runAll() {
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+        }
+    }
+
+    @Test
+    fun `photos picked for a deleted scan count as not added`() {
+        val session = loadedSession()
+        runBlocking { session.deleteScan() }
+
+        assertEquals(2, runBlocking { session.import(List(2) { source(PHOTO) }) })
     }
 }

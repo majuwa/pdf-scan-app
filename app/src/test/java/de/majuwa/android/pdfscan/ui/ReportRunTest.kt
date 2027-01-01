@@ -22,25 +22,23 @@ class ReportRunTest {
     private var cancelled = 0
     private var stuck = false
 
-    private val run =
-        ReportRun(
-            scope,
-            scan,
-            ReportBuilder(
-                stored = { _, _ -> null },
-                read = { page, _ ->
-                    read += page.id
-                    if (stuck) {
-                        try {
-                            awaitCancellation()
-                        } finally {
-                            cancelled++
-                        }
+    private val run = ReportRun(scope)
+
+    private val builder =
+        ReportBuilder(
+            stored = { _, _ -> null },
+            read = { page, _ ->
+                read += page.id
+                if (stuck) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled++
                     }
-                    PageReading(page.id)
-                },
-                store = { _, _ -> },
-            ),
+                }
+                PageReading(page.id)
+            },
+            store = { _, _ -> },
         )
 
     @After
@@ -52,7 +50,7 @@ class ReportRunTest {
 
     @Test
     fun `it waits for the scan and reports its pages`() {
-        run.start()
+        run.start(scan, builder)
         assertEquals(ReportState.Working(), run.state.value)
 
         scan.value = ready("a", "b")
@@ -63,7 +61,7 @@ class ReportRunTest {
     @Test
     fun `a changed scan is reported again, a pending capture alone is no change`() {
         scan.value = ready("a")
-        run.start()
+        run.start(scan, builder)
         scan.value = ScanState.Ready(ready("a").draft.copy(pendingCapture = "x.jpg"))
         assertEquals(listOf("a"), read)
 
@@ -77,7 +75,7 @@ class ReportRunTest {
     fun `a change and a stop cancel the page in work`() {
         stuck = true
         scan.value = ready("a")
-        run.start()
+        run.start(scan, builder)
         assertEquals(ReportState.Working(1, 1), run.state.value)
 
         scan.value = ready("b")

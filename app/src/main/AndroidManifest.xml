@@ -2,6 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Only for the camera inside the app, and asked for only when the user opens it. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Without these, the permission would hide the app on devices without such a camera. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
+
     <!-- Only for reading with a model, which the user starts with their own key. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- ML Kit brings this for its usage reporting. Its transport is removed below, so that it
@@ -25,7 +35,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- No CAMERA permission: with it declared, the camera intent fails until it is granted. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.photos"

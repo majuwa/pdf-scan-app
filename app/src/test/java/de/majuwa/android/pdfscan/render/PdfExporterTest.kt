@@ -3,7 +3,11 @@ package de.majuwa.android.pdfscan.render
 import de.majuwa.android.pdfscan.draft.Draft
 import de.majuwa.android.pdfscan.draft.Page
 import de.majuwa.android.pdfscan.text.Box
+import de.majuwa.android.pdfscan.text.Face
 import de.majuwa.android.pdfscan.text.PageText
+import de.majuwa.android.pdfscan.text.SetLine
+import de.majuwa.android.pdfscan.text.SetPage
+import de.majuwa.android.pdfscan.text.SetWord
 import de.majuwa.android.pdfscan.text.TextLine
 import de.majuwa.android.pdfscan.text.Word
 import kotlinx.coroutines.awaitCancellation
@@ -271,5 +275,98 @@ class PdfExporterTest {
 
         assertFalse(old.exists())
         assertTrue(other.exists())
+    }
+
+    @Test
+    fun `a page that waited too long for the renderer is rendered again`() {
+        val target = FakeTarget()
+        var busy = 2
+
+        runBlocking {
+            exporter(render = { if (busy-- > 0) throw RenderBusyException() }).export(draft, target) { _, _ -> }
+        }
+
+        assertEquals(listOf("a", "b", "c"), rendered)
+        assertTrue(target.written.size() > 0)
+    }
+}
+
+class RetypedExportTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private val draft = Draft(pages = listOf(Page("a"), Page("b")))
+    private val word = Word("Hi", Box(0.1, 0.1, 0.2, 0.2), 1f)
+    private val set = SetPage(listOf(SetLine(listOf(SetWord(word, 0.1, 0.2, 0.1, Face(0.05, 1.0, 0))), 0.05)))
+    private val asked = mutableListOf<String>()
+
+    private fun page(set: SetPage? = null) = EncodedPage(ByteArray(3), 10, 14, 210.0, 297.0, set = set)
+
+    private fun exporter(retype: suspend (Page) -> EncodedPage?) =
+        PdfExporter(
+            temporary.root,
+            { page, _, _ ->
+                asked += page.photo
+                page()
+            },
+            // As the finisher does: no retyping in an export without text.
+            finish = { page, _, withText -> if (withText) retype(page) else null },
+        )
+
+    private fun export(
+        exporter: PdfExporter,
+        withText: Boolean = true,
+    ): String {
+        val target = FakeTarget()
+        runBlocking { exporter.export(draft, target, withText) { _, _ -> } }
+        return target.written.toString(Charsets.ISO_8859_1.name())
+    }
+
+    @Test
+    fun `a retyped page takes the place of its picture`() {
+        val pdf = export(exporter { if (it.photo == "a") page(set) else null })
+
+        assertEquals(listOf("b"), asked)
+        assertEquals(1, Regex("/Font << /F1 \\d+ 0 R >>").findAll(pdf).count())
+        assertTrue(pdf.contains("NotoSans-Regular"))
+    }
+
+    @Test
+    fun `an export without text has no retyped text`() {
+        val pdf = export(exporter { page(set) }, withText = false)
+
+        assertEquals(listOf("a", "b"), asked)
+        assertFalse(pdf.contains("/Font"))
+    }
+
+    @Test
+    fun `the finisher is told that no text is wanted, and its page takes the place of the picture`() {
+        val wanted = mutableListOf<Boolean>()
+        val exporter =
+            PdfExporter(temporary.root, { page, _, _ ->
+                asked += page.photo
+                page()
+            }, finish = { each, _, withText ->
+                wanted += withText
+                page().takeIf { each.photo == "a" }
+            })
+
+        export(exporter, withText = false)
+
+        assertEquals(listOf(false, false), wanted)
+        assertEquals(listOf("b"), asked)
+    }
+
+    @Test
+    fun `a retyped page whose text cannot be read gives the known question`() {
+        val target = FakeTarget()
+
+        val error =
+            assertThrows(RecognitionException::class.java) {
+                runBlocking { exporter { throw OcrException("no") }.export(draft, target) { _, _ -> } }
+            }
+
+        assertEquals(1, error.page)
+        assertTrue(target.deleted)
     }
 }

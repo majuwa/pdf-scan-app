@@ -48,60 +48,84 @@ sealed interface ReadingState {
     val ended: Boolean get() = this is Finished || this is Cancelled || this is Failed
 }
 
+/** What a run reads: the pages of one scan, whatever scan is shown while it works. */
+class ReadingTarget(
+    val scanId: String,
+    val job: ReadingJob,
+    val pageIds: suspend () -> List<String>,
+)
+
+/** The state of the reading and the scan that it belongs to. */
+data class ReadingStatus(
+    val scanId: String? = null,
+    val state: ReadingState = ReadingState.Idle,
+) {
+    /** What there is to show in the scan [scan]. */
+    fun of(scan: String): ReadingState = if (scan == scanId) state else ReadingState.Idle
+
+    /** Whether another scan than [scan] is being read, so that none can start. */
+    fun busyElsewhere(scan: String): Boolean = state.busy && scan != scanId
+}
+
 /**
  * The one reading of the process. Nothing is sent unless a key is stored, the user agreed to
  * uploading and [start] or [consent] was called. Used from the main thread.
  */
 class ReadingRun(
     private val scope: CoroutineScope,
-    private val job: ReadingJob,
     private val settings: ModelSettings,
-    private val pageIds: suspend () -> List<String>,
 ) {
-    private val mutableState = MutableStateFlow<ReadingState>(ReadingState.Idle)
+    private val mutableStatus = MutableStateFlow(ReadingStatus())
     private var work: Job? = null
 
+    /** What the open question is about. */
+    private class Question(
+        val target: ReadingTarget,
+        val pending: Pending,
+    )
+
     @Volatile
-    private var asked: Pending? = null
+    private var asked: Question? = null
 
-    val state: StateFlow<ReadingState> = mutableState.asStateFlow()
+    val status: StateFlow<ReadingStatus> = mutableStatus.asStateFlow()
 
-    /** Looks what there is to read, then reads or asks for the consent. */
-    fun start() {
+    /** Looks what there is to read in [target], then reads or asks for the consent. */
+    fun start(target: ReadingTarget) {
         if (working() || settings.key() == null) return
-        mutableState.value = ReadingState.Preparing
-        launch {
-            val pending = job.pending(pageIds(), settings.strict)
+        asked = null
+        set(target, ReadingState.Preparing)
+        launch(target) {
+            val pending = target.job.pending(target.pageIds(), settings.strict)
             when {
                 pending.areas == 0 -> {
-                    mutableState.value = ReadingState.Finished(RunOutcome())
+                    set(target, ReadingState.Finished(RunOutcome()))
                 }
 
                 settings.consented -> {
-                    read(pending)
+                    read(target, pending)
                 }
 
                 else -> {
-                    asked = pending
-                    mutableState.value = ReadingState.AskConsent(pending.areas, pending.pages.size)
+                    asked = Question(target, pending)
+                    set(target, ReadingState.AskConsent(pending.areas, pending.pages.size))
                 }
             }
         }
     }
 
-    /** The user agreed to uploading what was named. */
-    fun consent() {
-        val pending = asked ?: return
-        if (working() || state.value !is ReadingState.AskConsent) return
+    /** The user agreed to uploading what was named for the scan [scanId]. */
+    fun consent(scanId: String) {
+        val question = asked?.takeIf { it.target.scanId == scanId } ?: return
+        if (working() || status.value.of(scanId) !is ReadingState.AskConsent) return
         asked = null
         settings.consented = true
-        mutableState.value = ReadingState.Running(0, pending.areas)
-        launch { read(pending) }
+        set(question.target, ReadingState.Running(0, question.pending.areas))
+        launch(question.target) { read(question.target, question.pending) }
     }
 
     fun decline() {
         asked = null
-        mutableState.update { if (it is ReadingState.AskConsent) ReadingState.Idle else it }
+        mutableStatus.update { if (it.state is ReadingState.AskConsent) ReadingStatus() else it }
     }
 
     fun cancel() {
@@ -109,37 +133,55 @@ class ReadingRun(
         work?.cancel()
     }
 
+    /** Like [cancel], but only when the reading is about the scan [scanId]. */
+    fun cancel(scanId: String) {
+        if (status.value.scanId == scanId) cancel()
+    }
+
     private fun working() = work?.isCompleted == false
 
-    private suspend fun read(pending: Pending) {
+    private fun set(
+        target: ReadingTarget,
+        state: ReadingState,
+    ) {
+        mutableStatus.value = ReadingStatus(target.scanId, state)
+    }
+
+    private suspend fun read(
+        target: ReadingTarget,
+        pending: Pending,
+    ) {
         // Asked again: the key may have been removed since.
         val key = settings.key()
         if (key == null) {
-            mutableState.value = ReadingState.Idle
+            set(target, ReadingState.Idle)
             return
         }
         val models = settings.models
         val run = RunSettings(key, settings.strict, models.haiku, models.sonnet, models.opus)
-        mutableState.value = ReadingState.Running(0, pending.areas)
+        set(target, ReadingState.Running(0, pending.areas))
         val outcome =
-            job.run(pending, run) { area, areas ->
-                mutableState.value = ReadingState.Running(area, areas)
+            target.job.run(pending, run) { area, areas ->
+                set(target, ReadingState.Running(area, areas))
             }
-        mutableState.value = ReadingState.Finished(outcome)
+        set(target, ReadingState.Finished(outcome))
     }
 
-    private fun launch(block: suspend () -> Unit) {
+    private fun launch(
+        target: ReadingTarget,
+        block: suspend () -> Unit,
+    ) {
         // Started only when [work] is set, so that a block that ends at once is seen as ended.
         val started =
             scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     block()
                 } catch (ignored: IOException) {
-                    mutableState.value = ReadingState.Failed
+                    set(target, ReadingState.Failed)
                 }
             }
         started.invokeOnCompletion { cause ->
-            if (cause != null) mutableState.value = ReadingState.Cancelled
+            if (cause != null) set(target, ReadingState.Cancelled)
         }
         work = started
         started.start()

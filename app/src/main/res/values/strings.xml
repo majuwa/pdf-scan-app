@@ -19,13 +19,10 @@
     <string name="delete_title">Delete page %1$d?</string>
     <string name="delete_text">The app removes its copy of the photo, unless another page uses it. Your gallery is not changed.</string>
     <string name="delete_confirm">Delete</string>
-    <string name="new_scan_title">Start a new scan?</string>
-    <string name="new_scan_text">All pages of this scan and the app\'s copies of their photos are removed.</string>
-    <string name="new_scan_confirm">Start new</string>
     <string name="cancel">Cancel</string>
     <string name="apply">Apply</string>
 
-    <string name="unreadable_scan">The stored scan cannot be opened. It is damaged or from another version of the app. Its photos are kept until you start a new scan.</string>
+    <string name="unreadable_scan">The stored scan cannot be opened. It is damaged or from another version of the app. Its photos are kept until you delete it in the list of scans.</string>
 
     <string name="format_title">Page format</string>
     <string name="format_a4" translatable="false">A4</string>
@@ -57,16 +54,46 @@
     <string name="correction_off">Correction is off</string>
     <string name="photo_error">This photo cannot be shown.</string>
 
+    <string name="camera_shutter">Take photo</string>
+    <string name="camera_app">Camera app</string>
+    <string name="hint_blur">Blurred. Hold the phone still or tap to focus.</string>
+    <string name="hint_glare">Glare on the page. Move the light or the phone.</string>
+    <string name="hint_tilt">Hold the phone parallel to the page.</string>
+    <string name="camera_needed">To take photos in the app, it needs the camera. Photos stay on your phone.</string>
+    <string name="camera_allow">Allow camera</string>
+    <string name="camera_settings">Open app settings</string>
+    <string name="camera_open_app">Open camera app</string>
+    <string name="camera_open_app_note">Then add the photo with \"Add photos\".</string>
+    <string name="camera_unavailable">The camera cannot be opened. Another app may be using it.</string>
+
+    <string name="shot_number">Shot %1$d</string>
+    <string name="shot_add">Add shot</string>
+    <string name="shot_from_camera">Take photo</string>
+    <string name="shot_from_photos">Choose photos</string>
+    <string name="shot_remove">Remove shot</string>
+    <string name="shot_remove_title">Remove this shot?</string>
+    <string name="shot_remove_text">The app removes its copy of the photo, unless another page uses it. Your gallery is not changed.</string>
+    <string name="shot_camera_note">Same page, same position, light from another side</string>
+    <string name="merge_single">The shots could not be combined. Shot %1$d is used alone.</string>
+    <string name="merge_not_needed">No glare to replace. Shot 1 is used.</string>
+    <string name="merge_unmatched">Not used, as it does not match this page: shot %1$d.</string>
+    <string name="merge_advice">Glare is left. Add a shot with the light from another side.</string>
+    <plurals name="merge_replaced">
+        <item quantity="one">Glare replaced in %1$d area</item>
+        <item quantity="other">Glare replaced in %1$d areas</item>
+    </plurals>
+
     <string name="export_file_name">Scan %1$s.pdf</string>
     <string name="export_title">Exporting PDF</string>
     <string name="export_page">Page %1$d of %2$d</string>
 
     <string name="unread_title">Text could not be read</string>
-    <string name="unread_text">Recognition failed on page %1$d. No PDF was written. You can export without text; the PDF cannot be searched then.</string>
+    <string name="unread_text">Recognition failed on page %1$d. No PDF was written. You can export without text; the PDF cannot be searched then, and no page is retyped.</string>
     <string name="unread_confirm">Export without text</string>
 
     <string name="message_photo_unreadable">The photo could not be read.</string>
-    <string name="message_no_camera">No app on this device can take a photo. You can still add photos.</string>
+    <string name="message_no_camera">This device has no usable camera. You can still add photos.</string>
+    <string name="message_capture_failed">The photo could not be taken. Try again.</string>
     <string name="message_no_picker">No app on this device can open this.</string>
     <string name="message_save_failed">The scan could not be saved. Check the free storage.</string>
     <string name="message_exported">PDF saved</string>
@@ -134,4 +161,56 @@
         <item quantity="one">%1$d photo could not be added.</item>
         <item quantity="other">%1$d photos could not be added.</item>
     </plurals>
+
+    <string name="library">Scans</string>
+    <string name="scan_dated">Scan of %1$s</string>
+    <string name="scan_undated">Scan</string>
+    <plurals name="scan_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="scan_changed">Changed %1$s</string>
+    <string name="scan_unreadable">Cannot be opened</string>
+    <string name="scan_open">Open %1$s</string>
+    <string name="scan_rename">Rename %1$s</string>
+    <string name="scan_delete">Delete %1$s</string>
+    <string name="rename_title">Rename scan</string>
+    <string name="rename_field">Name</string>
+    <string name="rename_save">Save</string>
+    <string name="scan_delete_title">Delete %1$s?</string>
+    <plurals name="scan_delete_text">
+        <item quantity="one">The app removes this scan with its %1$d page, photos and readings. Your gallery and saved PDFs are not changed.</item>
+        <item quantity="other">The app removes this scan with its %1$d pages, photos and readings. Your gallery and saved PDFs are not changed.</item>
+    </plurals>
+    <string name="scan_delete_unreadable">The app removes this scan with all its photos. Your gallery and saved PDFs are not changed.</string>
+    <string name="message_scan_deleted">This scan was deleted.</string>
+    <string name="model_elsewhere">Another scan is being read.</string>
+    <string name="retype_text">Retype text</string>
+    <string name="retype_outdated">The page has changed since you checked it. Switch retyping on again.</string>
+    <string name="retype_put_back_lost">The words that you put back are retyped again then: the shape of the page has changed.</string>
+    <string name="retype_retyped">Retyped</string>
+    <string name="retype_original">Original</string>
+    <string name="retype_mark">Mark retyped words</string>
+    <string name="retype_counts">Retyped words: %1$d, kept as picture: %2$d</string>
+    <string name="retype_words">Retyped words</string>
+    <string name="retype_words_hint">Tap a word to put its original picture back, and again to retype it.</string>
+    <string name="retype_put_back">Put the picture of %1$s back</string>
+    <string name="retype_again">Retype %1$s again</string>
+    <string name="retype_close">Close</string>
+    <string name="retype_no_paper">The page stays a picture: colour correction is off or no paper white was found.</string>
+    <string name="retype_no_text">The page stays a picture: its text could not be read.</string>
+    <string name="retype_no_words">The page stays a picture: no word can be retyped with certainty.</string>
+    <string name="retype_pictures">The page stays a picture: pictures cover most of it.</string>
+    <string name="retype_export_title">Retyped text</string>
+    <string name="retype_export_text">Retyping is switched on for these pages: %1$s. Where words are retyped, a wrong word would be visible. Did you check them?</string>
+    <string name="retype_export_confirm">Export</string>
+    <string name="report_retyped">Retyping is switched on for this page: where words are retyped, a wrong word is visible. Compare it with the original.</string>
+    <string name="report_fill_unknown">Filling is switched on, but the filled areas could not be determined. Compare the exported page with the original.</string>
+    <string name="fill_background">Fill glare on plain background</string>
+    <string name="fill_filled">Filled</string>
+    <string name="fill_count">Filled areas: %1$d</string>
+    <string name="fill_none">No area can be filled safely.</string>
+    <string name="fill_no_text">Nothing is filled: the text of the page could not be read.</string>
+    <string name="fill_failed">The filled page could not be shown. This preview is not filled.</string>
+    <string name="report_filled">Filled, not from the photo: %1$s, %2$s. Something may have been printed there.</string>
 </resources>

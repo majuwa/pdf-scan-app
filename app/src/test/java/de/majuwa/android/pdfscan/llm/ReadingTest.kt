@@ -47,3 +47,29 @@ class ReadingTest {
         assertTrue(!similar("Schwärme", "und"))
     }
 }
+
+class ListedWordsTest {
+    @org.junit.Test
+    fun `the listed marks are parallel to the text, and words that only a model read are listed`() {
+        val base = page(line("eins zwei", 0.1, confidence = 0.3f), line("drei vier", 0.9))
+        val region =
+            Region(
+                emptyList(),
+                listOf(
+                    de.majuwa.android.pdfscan.text
+                        .Box(0.1, 0.5, 0.9, 0.52),
+                ),
+            )
+        val answers = listOf(Step.FIRST, Step.SECOND).map { Answer(it, "m", "nur hier", "stop") }
+
+        val corrected = ModelPage("key", base, emptyList(), listOf(RegionReading(region, answers))).corrected()
+
+        org.junit.Assert.assertEquals(
+            corrected.text.lines.map { it.words.size },
+            corrected.listed.map { it.size },
+        )
+        org.junit.Assert.assertEquals(listOf(true, true), corrected.listed[0])
+        org.junit.Assert.assertEquals(listOf(false, false), corrected.listed[1])
+        org.junit.Assert.assertEquals(listOf(true, true), corrected.listed[2])
+    }
+}

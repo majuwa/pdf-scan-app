@@ -38,4 +38,22 @@ class RenderGateTest {
 
             assertEquals(2, gate.run { 2 })
         }
+
+    @Test
+    fun aBusyRendererIsAskedAgainAFewTimesOnly() =
+        runBlocking {
+            var calls = 0
+
+            assertEquals(3, retryWhenBusy(3) { if (++calls < 3) throw RenderBusyException() else calls })
+            calls = 0
+            assertThrows(RenderBusyException::class.java) {
+                runBlocking {
+                    retryWhenBusy(3) {
+                        calls++
+                        throw RenderBusyException()
+                    }
+                }
+            }
+            assertEquals(3, calls)
+        }
 }
